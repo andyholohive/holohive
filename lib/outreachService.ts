@@ -165,6 +165,10 @@ export interface OutreachProspect {
   /** Last day a message went to this prospect — first DM or any bump. Editable. [Yano 2026-10-20]
    *  date_outreached is "first messaged"; this is "last messaged". */
   last_messaged: string | null;
+  /** When the prospect moved into Lead / Lead — Trial. Stamped by the DB
+   *  trigger trg_outreach_stamp_lead_at on every path; editable by hand.
+   *  NULL for leads that converted before it was tracked. [Andy 2026-11-30] */
+  lead_at: string | null;
 }
 
 /** The outreach ladder, mirroring the bump statuses. Fixed, not a
@@ -267,7 +271,7 @@ async function duplicateMessage(input: CreateProspectData): Promise<string> {
 const COLUMNS =
   'id, role, telegram, company, company_url, owner, owner_user_id, status, message_type, ' +
   'date_outreached, bumps_used, bumps_before_conversion, source, responded_to_step, ' +
-  'crm_opportunity_id, notes, created_at, updated_at, parked_at, parked_reason, last_bumped_at, last_messaged';
+  'crm_opportunity_id, notes, created_at, updated_at, parked_at, parked_reason, last_bumped_at, last_messaged, lead_at';
 
 // ── Rates ────────────────────────────────────────────────────────────
 //

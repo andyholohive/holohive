@@ -140,6 +140,9 @@ const COLUMNS: Array<{ label: string; width: string }> = [
   // many bumps those took.
   { label: 'First messaged', width: 'w-[130px]' },
   { label: 'Last messaged', width: 'w-[130px]' },
+  // [2026-11-30, Andy] The day they were marked Lead — the board only said
+  // when the first and last message went out, never when they converted.
+  { label: 'Became lead',   width: 'w-[130px]' },
   { label: 'Owner',         width: 'w-[110px]' },
   { label: 'Notes',         width: 'w-[200px]' },
 ];
@@ -171,7 +174,7 @@ function parseCompanyInput(input: string): { company: string; company_url: strin
 /** Every column that can be edited in place. */
 type EditField =
   | 'telegram' | 'role' | 'company'
-  | 'status' | 'message_type' | 'responded_to_step' | 'date_outreached' | 'last_messaged'
+  | 'status' | 'message_type' | 'responded_to_step' | 'date_outreached' | 'last_messaged' | 'lead_at'
   | 'owner' | 'notes';
 
 /** Radix Select forbids an empty-string value, so "no message type" needs a
@@ -214,7 +217,7 @@ const VIEWS: Array<{ key: ViewKey; label: string; match: (p: OutreachProspect, c
   { key: 'parked',     label: 'Parked',        match: p => p.parked_at !== null },
 ];
 
-type SortKey = 'newest' | 'oldest' | 'last_messaged' | 'updated' | 'company' | 'bumps';
+type SortKey = 'newest' | 'oldest' | 'last_messaged' | 'updated' | 'company' | 'bumps' | 'newest_lead';
 const SORTS: Array<{ key: SortKey; label: string }> = [
   { key: 'newest', label: 'Newest first message' },
   { key: 'oldest', label: 'Oldest first message' },
@@ -222,6 +225,7 @@ const SORTS: Array<{ key: SortKey; label: string }> = [
   { key: 'updated', label: 'Recently updated' },
   { key: 'company', label: 'Company A–Z' },
   { key: 'bumps', label: 'Most bumps' },
+  { key: 'newest_lead', label: 'Newest lead' },
 ];
 const when = (p: OutreachProspect) => p.date_outreached ?? p.created_at.slice(0, 10);
 /** "today" / "3d ago" for a bare date, in whole days. */
@@ -235,7 +239,16 @@ const SORTERS: Record<SortKey, (a: OutreachProspect, b: OutreachProspect) => num
   updated: (a, b) => b.updated_at.localeCompare(a.updated_at),
   company: (a, b) => a.company.localeCompare(b.company) || when(b).localeCompare(when(a)),
   bumps: (a, b) => (b.bumps_used ?? 0) - (a.bumps_used ?? 0) || when(b).localeCompare(when(a)),
+  // Undated (never a lead, or converted before lead_at existed) sink.
+  newest_lead: (a, b) => (b.lead_at ? 1 : 0) - (a.lead_at ? 1 : 0) || (b.lead_at ?? '').localeCompare(a.lead_at ?? '') || when(b).localeCompare(when(a)),
 };
+/** The date a row is placed in a period by. The Leads tab asks "who became a
+ *  lead this month", so it keys on lead_at; everything else (and the rate
+ *  cards, which are conversion rates for the people contacted in the period)
+ *  keys on the first message. Leads with no lead_at fall back to it.
+ *  [2026-11-30, Andy] */
+const periodDate = (p: OutreachProspect, byLead: boolean) =>
+  (byLead ? p.lead_at : null) ?? p.date_outreached ?? p.created_at;
 
 const emptyDraft = () => ({
   telegram: '', company: '', role: '',
@@ -401,27 +414,37 @@ export default function OutreachPage() {
     [prospects, canSeeLegacy, showLegacy],
   );
 
-  const rateRows = useMemo(() => {
+  /** Owner / message type / search applied; period not yet — see periodDate. */
+  const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return visible
       .filter(p => ownerFilter === 'all' || p.owner === ownerFilter)
       .filter(p => msgFilter === 'all' || p.message_type === msgFilter)
-      .filter(p => inPeriod(p.date_outreached ?? p.created_at, period))
       .filter(p => !q
         || p.telegram.toLowerCase().includes(q)
         || p.company.toLowerCase().includes(q)
         || p.role.toLowerCase().includes(q));
-  }, [visible, search, ownerFilter, msgFilter, period]);
+  }, [visible, search, ownerFilter, msgFilter]);
+
+  const rateRows = useMemo(
+    () => filteredRows.filter(p => inPeriod(periodDate(p, false), period)),
+    [filteredRows, period],
+  );
+  /** Rows for one tab: the Leads tab places rows in the period by lead_at. */
+  const rowsForView = (key: ViewKey) =>
+    key === 'leads' ? filteredRows.filter(p => inPeriod(periodDate(p, true), period)) : rateRows;
 
   const rows = useMemo(() => {
     const viewMatch = VIEWS.find(v => v.key === view)?.match ?? (() => true);
-    const live = view === 'parked' ? rateRows : rateRows.filter(p => p.parked_at === null);
+    const base = rowsForView(view);
+    const live = view === 'parked' ? base : base.filter(p => p.parked_at === null);
     const matched = live.filter(p => viewMatch(p, statusCatalogue));
     // Follow-up queue: most recently due first. The freshest conversations
     // are the ones a bump can still rescue; a 60-day-old silence can wait.
     if (view === 'due') return matched.sort((a, b) => (followUpFor(b)?.dueAt ?? 0) - (followUpFor(a)?.dueAt ?? 0));
     return matched.sort(SORTERS[sort]);
-  }, [rateRows, view, statusCatalogue, sort]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rateRows, filteredRows, period, view, statusCatalogue, sort]);
 
   const metrics = useMemo(() => computeRates(rateRows, statusCatalogue), [rateRows, statusCatalogue]);
 
@@ -854,7 +877,7 @@ export default function OutreachPage() {
               // count stayed at the whole board's total. It also made a new
               // prospect look like it hadn't registered: filter to yourself,
               // add a lead, and the numbers don't move.
-              const n = rateRows
+              const n = rowsForView(v.key)
                 .filter(p => (v.key === 'parked' ? true : p.parked_at === null))
                 .filter(p => v.match(p, statusCatalogue)).length;
               return (
@@ -1391,6 +1414,52 @@ export default function OutreachPage() {
                                 size="sm"
                                 className="w-full h-7 text-xs text-ink-warm-500"
                                 onClick={() => { setEdit(null); saveField(p, 'last_messaged', null); }}
+                              >
+                                Clear date
+                              </Button>
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                      </td>
+
+                      {/* Became lead — when the status moved into Lead / Lead — Trial.
+                          Stamped by the database on every path; editable for
+                          conversions logged late. [Andy 2026-11-30] */}
+                      <td className="border-r border-cream-200 align-middle">
+                        <Popover
+                          open={isEditing('lead_at')}
+                          onOpenChange={o => setEdit(o ? { id: p.id, field: 'lead_at' } : null)}
+                        >
+                          <PopoverTrigger asChild>
+                            <div
+                              className="py-3.5 px-4 cursor-pointer hover:bg-cream-50/60 min-h-[3rem] flex items-center"
+                              title={!p.lead_at && stage === 'lead' ? 'Became a lead before this was tracked. Click to set the date.' : undefined}
+                            >
+                              {p.lead_at ? (
+                                <span className="flex items-center gap-1.5">
+                                  <span className="text-xs tabular-nums text-ink-warm-700">{formatDate(p.lead_at)}</span>
+                                  {stage === 'lead' && <span className="text-[10px] text-ink-warm-400 tabular-nums">{daysAgo(p.lead_at.slice(0, 10))}</span>}
+                                </span>
+                              ) : <span className="text-xs text-ink-warm-300">—</span>}
+                            </div>
+                          </PopoverTrigger>
+                          <PopoverContent className="!bg-white border shadow-md p-0 w-auto z-[80]" align="start">
+                            <Calendar
+                              mode="single"
+                              selected={p.lead_at ? new Date(p.lead_at) : undefined}
+                              onSelect={d => {
+                                setEdit(null);
+                                saveField(p, 'lead_at', d ? toIsoDate(d) : null);
+                              }}
+                              classNames={{ day_selected: 'text-white hover:text-white focus:text-white' }}
+                              modifiersStyles={{ selected: { backgroundColor: 'rgb(var(--c-brand))' } }}
+                            />
+                            <div className="border-t border-cream-100 p-2">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="w-full h-7 text-xs text-ink-warm-500"
+                                onClick={() => { setEdit(null); saveField(p, 'lead_at', null); }}
                               >
                                 Clear date
                               </Button>
