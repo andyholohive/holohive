@@ -1290,8 +1290,9 @@ async function handleTaskCommand(chatId: string, message: any) {
   // Extract the body — everything after "/task ". split-then-rejoin
   // handles both "/task foo bar" and "/task@holo_hive_bot foo bar".
   const fullText = (message.text || '').trim();
-  const firstSpace = fullText.indexOf(' ');
-  const body = firstSpace === -1 ? '' : fullText.slice(firstSpace + 1).trim();
+  // Everything after the command token, which may end in a newline rather
+  // than a space when the body is a pasted multi-line block.
+  const body = fullText.replace(/^\S+/, '').trim();
 
   if (!body) {
     await sendTelegramMessage(
@@ -1912,8 +1913,9 @@ async function handleBulkCommand(chatId: string, message: any) {
   }
 
   const fullText = (message.text || '').trim();
-  const firstSpace = fullText.indexOf(' ');
-  const body = firstSpace === -1 ? '' : fullText.slice(firstSpace + 1).trim();
+  // Everything after the command token, which may end in a newline rather
+  // than a space when the body is a pasted multi-line block.
+  const body = fullText.replace(/^\S+/, '').trim();
 
   if (!body) {
     await sendTelegramMessage(
@@ -4152,9 +4154,13 @@ async function handleMessage(message: any) {
 
   // Handle commands (messages starting with /)
   if (!draftHandled && messageText.startsWith('/')) {
-    const parts = messageText.split(' ');
-    const command = parts[0];
-    const args = parts.slice(1);
+    // Split on the first run of ANY whitespace, not just a space. A
+    // multi-line "/bulk\n\n- Dec 4 - ..." used to yield the command
+    // "/bulk\n\n-", which matched nothing and was dropped without a
+    // reply [Jdot 2026-11-30].
+    const command = messageText.match(/^\S+/)?.[0] ?? messageText;
+    const rest = messageText.slice(command.length).trim();
+    const args = rest ? rest.split(' ') : [];
     await handleCommand(chatId, command, args, message);
   }
 
