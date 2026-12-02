@@ -136,140 +136,149 @@ export async function GET(request: Request) {
   };
 
   try {
-    // 1. Build item_key → approval_after from the board templates.
-    const { data: templates, error: tErr } = await (sb as any)
-      .from('milestone_templates')
-      .select('milestones');
-    if (tErr) throw new Error(`template read failed: ${tErr.message}`);
-
-    const approvalAfter = new Map<string, string>();
-    for (const t of templates || []) {
-      for (const ms of (t.milestones || []) as any[]) {
-        for (const it of (ms.items || []) as any[]) {
-          if (it.item_key && it.approval_after) {
-            approvalAfter.set(it.item_key, it.approval_after);
-          }
-        }
-      }
-    }
-    if (approvalAfter.size === 0) {
-      await log('success', 'no approval pairings declared in any board template — nothing to do');
-      return NextResponse.json({ completed: 0, reason: 'no approval_after pairings in templates' });
-    }
-
-    // 2. Every pending approval item across all clients.
-    const { data: pending, error: pErr } = await (sb as any)
-      .from('client_action_items')
-      .select('id, client_id, item_key, text, is_done')
-      .eq('auto_rule', 'approval_48h')
-      .eq('is_done', false);
-    if (pErr) throw new Error(`pending read failed: ${pErr.message}`);
-
-    if (!pending?.length) {
-      await log('success', 'no pending approval items');
-      return NextResponse.json({ completed: 0, pending: 0 });
-    }
-
-    // 3. Fetch the paired trigger items for those clients in one query.
-    const clientIds = Array.from(new Set(pending.map((p: any) => p.client_id)));
-    const triggerKeys = Array.from(new Set(
-      pending.map((p: any) => approvalAfter.get(p.item_key)).filter(Boolean),
-    )) as string[];
-
-    const { data: triggers, error: trErr } = await (sb as any)
-      .from('client_action_items')
-      .select('client_id, item_key, is_done, completed_at, updated_at')
-      .in('client_id', clientIds)
-      .in('item_key', triggerKeys);
-    if (trErr) throw new Error(`trigger read failed: ${trErr.message}`);
-
-    const triggerBy = new Map<string, any>();
-    for (const t of triggers || []) triggerBy.set(`${t.client_id}::${t.item_key}`, t);
-
-    // 4. Decide.
-    const now = Date.now();
-    const cutoffMs = APPROVAL_WINDOW_HOURS * 60 * 60 * 1000;
-    const due: any[] = [];
-    const waiting: any[] = [];
-
-    for (const item of pending) {
-      const triggerKey = approvalAfter.get(item.item_key);
-      if (!triggerKey) continue;                      // approval with no declared pairing
-      const trigger = triggerBy.get(`${item.client_id}::${triggerKey}`);
-      if (!trigger || !trigger.is_done) continue;     // not shared yet — clock hasn't started
-
-      // completed_at is the real signal. Fall back to updated_at for items
-      // completed before provenance stamping shipped (2026-07-28) — without
-      // it, every pre-existing done item would look like it completed "now"
-      // and the 48h clock would restart today.
-      const since = trigger.completed_at || trigger.updated_at;
-      if (!since) continue;
-
-      const elapsed = now - new Date(since).getTime();
-      if (elapsed >= cutoffMs) {
-        due.push({ ...item, since, hours: Math.floor(elapsed / 3600000) });
-      } else {
-        waiting.push({
-          id: item.id, text: item.text,
-          hoursRemaining: Math.ceil((cutoffMs - elapsed) / 3600000),
-        });
-      }
-    }
+    // The approval and M7 sweeps are independent: each runs every time, and
+    // neither may return early on the other's behalf. An early return here
+    // ("no approval pairings declared") used to end the run before the M7
+    // sweep, so M7 was not evaluated once between 2026-08-05 and 2026-12-02.
+    const approvals = await sweepApprovals(sb, dryRun);
+    const m7 = await sweepM7(sb, dryRun);
 
     if (dryRun) {
-      return NextResponse.json({
-        dryRun: true,
-        approvals: {
-          wouldComplete: due.map(d => ({ id: d.id, text: d.text, hoursSinceShare: d.hours })),
-          waiting,
-          pendingTotal: pending.length,
-        },
-        m7: await sweepM7(sb, true),
-      });
+      return NextResponse.json({ dryRun: true, approvals, m7 });
     }
-
-    // NOTE: no early return when `due` is empty. An earlier version bailed
-    // here, which meant the M7 sweep below only ran on days an approval also
-    // fired — so a client with no pending approvals would never get its M7
-    // signals evaluated at all. The two sweeps are independent; both run
-    // every time.
-    const nowIso = new Date().toISOString();
-    const completedItems: any[] = [];
-    for (const item of due) {
-      const { error: uErr } = await (sb as any)
-        .from('client_action_items')
-        .update({
-          is_done: true,
-          completed_at: nowIso,
-          completion_source: 'auto_48h',
-          updated_at: nowIso,
-        })
-        .eq('id', item.id)
-        .eq('is_done', false);   // someone may have ticked it since the read
-      if (uErr) {
-        console.error('[ActionBoardApprovals] update failed', item.id, uErr.message);
-      } else {
-        completedItems.push(item);
-      }
-    }
-    const completed = completedItems.length;
-
-    const m7 = await sweepM7(sb, false);
 
     await reportRun(sb, {
-      approvalsCompleted: completed,
-      approvalsWaiting: waiting.length,
+      approvalsCompleted: approvals.completed,
+      approvalsWaiting: approvals.waiting.length,
       m7Completed: m7.completed,
-      approvalDetails: completedItems,
+      approvalDetails: approvals.details,
       m7Details: m7.details,
     });
 
-    await log('success', `${completed} approval item(s) auto-completed after ${APPROVAL_WINDOW_HOURS}h; ${waiting.length} still waiting; M7: ${m7.completed} completed`);
-    return NextResponse.json({ completed, waiting: waiting.length, m7 });
+    const approvalLine = approvals.skipped
+      ? `approvals skipped (${approvals.skipped})`
+      : `${approvals.completed} approval item(s) auto-completed after ${APPROVAL_WINDOW_HOURS}h; ${approvals.waiting.length} still waiting`;
+    await log('success', `${approvalLine}; M7: ${m7.completed} completed of ${m7.pending} pending`);
+    return NextResponse.json({ approvals: { ...approvals, details: undefined }, m7 });
   } catch (err: any) {
     await log('failed', err?.message || 'unknown error');
     return NextResponse.json({ error: err?.message || 'unknown error' }, { status: 500 });
   }
+}
+
+/**
+ * Client approvals: tick an approval item 48h after its paired trigger item
+ * was completed. Returns `skipped` with a reason instead of returning early
+ * from the request, so the M7 sweep still runs.
+ */
+async function sweepApprovals(sb: any, dryRun: boolean): Promise<{
+  completed: number; waiting: any[]; details: any[]; wouldComplete: any[]; pendingTotal: number; skipped: string | null;
+}> {
+  const empty = (skipped: string, pendingTotal = 0) =>
+    ({ completed: 0, waiting: [], details: [], wouldComplete: [], pendingTotal, skipped });
+
+  // 1. Build item_key → approval_after from the board templates.
+  const { data: templates, error: tErr } = await (sb as any)
+    .from('milestone_templates')
+    .select('milestones');
+  if (tErr) throw new Error(`template read failed: ${tErr.message}`);
+
+  const approvalAfter = new Map<string, string>();
+  for (const t of templates || []) {
+    for (const ms of (t.milestones || []) as any[]) {
+      for (const it of (ms.items || []) as any[]) {
+        if (it.item_key && it.approval_after) {
+          approvalAfter.set(it.item_key, it.approval_after);
+        }
+      }
+    }
+  }
+  if (approvalAfter.size === 0) return empty('no approval_after pairings in any board template');
+
+  // 2. Every pending approval item across all clients.
+  const { data: pending, error: pErr } = await (sb as any)
+    .from('client_action_items')
+    .select('id, client_id, item_key, text, is_done')
+    .eq('auto_rule', 'approval_48h')
+    .eq('is_done', false);
+  if (pErr) throw new Error(`pending read failed: ${pErr.message}`);
+
+  if (!pending?.length) return empty('no pending approval items');
+
+  // 3. Fetch the paired trigger items for those clients in one query.
+  const clientIds = Array.from(new Set(pending.map((p: any) => p.client_id)));
+  const triggerKeys = Array.from(new Set(
+    pending.map((p: any) => approvalAfter.get(p.item_key)).filter(Boolean),
+  )) as string[];
+
+  const { data: triggers, error: trErr } = await (sb as any)
+    .from('client_action_items')
+    .select('client_id, item_key, is_done, completed_at, updated_at')
+    .in('client_id', clientIds)
+    .in('item_key', triggerKeys);
+  if (trErr) throw new Error(`trigger read failed: ${trErr.message}`);
+
+  const triggerBy = new Map<string, any>();
+  for (const t of triggers || []) triggerBy.set(`${t.client_id}::${t.item_key}`, t);
+
+  // 4. Decide.
+  const now = Date.now();
+  const cutoffMs = APPROVAL_WINDOW_HOURS * 60 * 60 * 1000;
+  const due: any[] = [];
+  const waiting: any[] = [];
+
+  for (const item of pending) {
+    const triggerKey = approvalAfter.get(item.item_key);
+    if (!triggerKey) continue;                      // approval with no declared pairing
+    const trigger = triggerBy.get(`${item.client_id}::${triggerKey}`);
+    if (!trigger || !trigger.is_done) continue;     // not shared yet — clock hasn't started
+
+    // completed_at is the real signal. Fall back to updated_at for items
+    // completed before provenance stamping shipped (2026-07-28) — without
+    // it, every pre-existing done item would look like it completed "now"
+    // and the 48h clock would restart today.
+    const since = trigger.completed_at || trigger.updated_at;
+    if (!since) continue;
+
+    const elapsed = now - new Date(since).getTime();
+    if (elapsed >= cutoffMs) {
+      due.push({ ...item, since, hours: Math.floor(elapsed / 3600000) });
+    } else {
+      waiting.push({
+        id: item.id, text: item.text,
+        hoursRemaining: Math.ceil((cutoffMs - elapsed) / 3600000),
+      });
+    }
+  }
+
+  const wouldComplete = due.map(d => ({ id: d.id, text: d.text, hoursSinceShare: d.hours }));
+  if (dryRun) {
+    return { completed: 0, waiting, details: [], wouldComplete, pendingTotal: pending.length, skipped: null };
+  }
+
+  const nowIso = new Date().toISOString();
+  const completedItems: any[] = [];
+  for (const item of due) {
+    const { error: uErr } = await (sb as any)
+      .from('client_action_items')
+      .update({
+        is_done: true,
+        completed_at: nowIso,
+        completion_source: 'auto_48h',
+        updated_at: nowIso,
+      })
+      .eq('id', item.id)
+      .eq('is_done', false);   // someone may have ticked it since the read
+    if (uErr) {
+      console.error('[ActionBoardApprovals] update failed', item.id, uErr.message);
+    } else {
+      completedItems.push(item);
+    }
+  }
+  return {
+    completed: completedItems.length, waiting, details: completedItems, wouldComplete,
+    pendingTotal: pending.length, skipped: null,
+  };
 }
 
 /**
