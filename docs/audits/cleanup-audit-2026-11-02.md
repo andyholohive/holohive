@@ -81,3 +81,32 @@ Unused: `@dnd-kit/modifiers`, `@hookform/resolvers`, `@next/swc-wasm-nodejs`, `@
 4. **Fix, not cleanup:** the weekly strategic digest.
 
 Total if everything above goes: roughly **25,000 lines, 25 tables, 18 MB**, and three crons that currently run for nothing.
+
+---
+
+## Re-checked 2026-12-02
+
+Nothing above has been removed yet. Every route, file and table listed still exists; the only commit touching them since 11/02 was the dark-mode colour pass.
+
+**Changed since 11/02**
+- Weekly strategic digest is posting again (last sent for the week of 11/30). Drop item 4 of "Suggested order".
+- Repost Deal expiry cron: now 2,500+ hourly runs, still against two tables that have never had a row.
+- Wallet Analytics data still stops at 05/24 while the page stays in the sidebar.
+- `site_inquiries` has grown from 2 to 11 rows and `site_funnel_counts` from 61 to 122, so the marketing-site funnel IS still wired to this project. Keep both tables.
+- Discovery and KR listings crons log status `completed`, not `success`; they are healthy (Discovery: 127 candidates in 30 days, about $32/month).
+
+**New candidates (found this week)**
+- Three backup tables from the 12/01 initiatives cleanup: `_backup_specs_20261201`, `_backup_spec_features_20261201`, `_backup_initiative_milestones_20261201`.
+- Built but never used, now two months old: Korea Scan (`korea_scans` 0 rows), the client Korea brief page (`korea_brief_views` 0), renewal packs (`client_renewal_packs` 0). Decide: put to use or delete.
+- Weekly Korea email (`/api/...korea` email route): cannot send (no Resend key, no cron, no list) and was replaced by the Telegram brief. Delete the route and the preview tab.
+- TG content-submission "pending verification" path: approve writes `posted` directly since 07/15, so the Verify toggle and status are unreachable. Delete or document as dormant.
+- `KoreaSignalsPanel` + unscheduled `signals-scan` cron (already item 3) confirmed dormant by the 12/02 feature check.
+- Multi-post grouping (`multipost_group_id`) has never been used on any of 846 content rows; the tag is used instead.
+
+## Batch 1 done — 2026-12-02
+
+**Database (applied to prod, migration `cleanup_batch1_orphan_tables_and_settings`):** dropped `_backup_unfiled_action_items_20260729`, `_backup_specs_20261201`, `_backup_spec_features_20261201`, `_backup_initiative_milestones_20261201`, `template_usage_analytics`, `monday_form_submissions`, `list_kols_history`; deleted settings `lineup_approver_user_id`, `lineup_dm_approvers_enabled`, `renewal_alert_amber_days`, `renewal_alert_red_days`. **Kept `gtm_phases`**: the stint-schema view `client_current_gtm_phase` depends on it.
+
+**Code (local until shipped):** Repost Deal expiry cron removed from `vercel.json` and the health-check map (route and feature code kept); deleted 13 root build-phase docs, `build-output.txt`, three one-off scripts, `docs/Philton BD Tracker.csv` (still in git history), `VersionCheck.tsx`, `BriefClientTabs.tsx`, `FloatingChatNew.tsx` and four `FloatingChat.tsx.backup*` files, and the unscheduled `signals-scan` and `backfill-channel-tg-id` cron routes; moved the two HTML decks to `docs/decks/`. npm: removed `@dnd-kit/modifiers`, `@hookform/resolvers`, `@next/swc-wasm-nodejs`, `@supabase/auth-ui-react`, `@supabase/auth-ui-shared`, `tsx`; declared `@radix-ui/react-compose-refs@1.1.2` and `pdfjs-dist@4.8.69` (already installed transitively). **Kept `@radix-ui/react-progress`**: `next.config.js` references it.
+
+Checks: `tsc` 0 errors, conventions linter clean, `npm run build` passes.
