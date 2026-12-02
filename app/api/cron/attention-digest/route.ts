@@ -1,47 +1,36 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { TelegramService } from '@/lib/telegramService';
-import { escapeHtml } from '@/lib/telegramHtml';
 import { getDigestDestination } from '@/lib/dailyPulse';
-import { loadAttention, loadMomentumAlerts, type AttentionItem } from '@/lib/attention';
-import { loadRedZone, renderRedZone, type RedZone } from '@/lib/dashboard/escalations';
+import {
+  loadDigestData, stateOf, diff, render, isEmpty, isMondayKst, STATE_KEY, type DigestState,
+} from '@/lib/attentionDigest';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /**
- * GET /api/cron/attention-digest
+ * GET /api/cron/attention-digest — weekdays 06:30 UTC (15:30 KST).
  *
- * Weekday morning post of the Needs Attention list (/attention) to the ops
- * chat: the Priority Dashboard red zone first (renewals, person escalations,
- * red-overdue tasks, stale initiatives), then urgent items, then this
- * week's, each with the client and a link to where it gets fixed. Nothing
- * on a quiet day.
+ * [2026-11-28, Jdot] Monday posts the full standing list; every other
+ * weekday posts only what changed since the last post (a new red item, or a
+ * renewal crossing 30 / 14 / 7 days), and nothing when nothing changed.
+ * Renewals lead as their own block; every line names an owner and one
+ * action. Stale initiatives, the "people with 5+ overdue" line and momentum
+ * are no longer posted. Rules and the change-tracking live in
+ * lib/attentionDigest.ts.
  *
- * [2026-11-13, Jdot] This is now the ONE daily digest. The separate
- * dashboard-escalations cron (group post + per-owner DMs, 08:00 UTC) was
- * folded in here — two posts a day off the same dashboard, plus DMs, were
- * burying the chats. Nothing from this digest is DM'd.
+ * Still gated by app_settings.attention_digest_enabled = 'true' (an outward
+ * send). Disabled runs log the message they would have sent to agent_runs
+ * and leave the saved state alone. Destination: attention_digest_chat_id /
+ * _thread_id if set, else the Daily Pulse digest chat.
  *
- * OFF until app_settings.attention_digest_enabled = 'true' [Andy's call —
- * it is an outward send]. Until then every run builds the message and logs
- * it to agent_runs as a preview, so the format can be checked before the
- * first real post. Destination: attention_digest_chat_id / _thread_id if
- * set, else the Daily Pulse digest chat (HH Ops – terminal).
- *
- * Auth: Bearer ${CRON_SECRET}.
+ * Auth: Bearer ${CRON_SECRET}. `?weekly=1` forces the full list (testing).
  */
-
-const APP = 'https://app.holohive.io';
-const MAX_PER_SECTION = 8;
 
 async function setting(sb: any, key: string): Promise<string | null> {
   const { data } = await sb.from('app_settings').select('value').eq('key', key).maybeSingle();
   return (data?.value as string | undefined) ?? null;
-}
-
-function line(it: AttentionItem): string {
-  return `• <b>${escapeHtml(it.clientName)}</b> — ${escapeHtml(it.title)} <a href="${APP}${it.href}">↗</a>`;
 }
 
 export async function GET(request: Request) {
@@ -62,45 +51,42 @@ export async function GET(request: Request) {
       });
     } catch { /* never fail the cron on its own log */ }
   };
+  const saveState = (s: DigestState) =>
+    sb.from('app_settings').upsert({ key: STATE_KEY, value: JSON.stringify(s) }, { onConflict: 'key' });
 
   try {
-    const emptyZone: RedZone = { cfg: null as any, redRenewals: [], personEscalations: [], redOverdueTasks: [], staleInitiatives: [], count: 0 };
-    const [items, momentum, redZone, enabledRaw, chatOverride, threadOverride, pulseDest] = await Promise.all([
-      loadAttention(sb), loadMomentumAlerts(sb).catch(() => [] as AttentionItem[]),
-      loadRedZone(sb).catch(() => emptyZone),
+    const weekly = isMondayKst() || new URL(request.url).searchParams.get('weekly') === '1';
+    const [data, enabledRaw, chatOverride, threadOverride, pulseDest, stateRaw] = await Promise.all([
+      loadDigestData(sb),
       setting(sb, 'attention_digest_enabled'), setting(sb, 'attention_digest_chat_id'), setting(sb, 'attention_digest_thread_id'),
-      getDigestDestination(sb),
+      getDigestDestination(sb), setting(sb, STATE_KEY),
     ]);
-    const all = [...items, ...momentum];
-    const urgent = all.filter((i) => i.severity === 'urgent');
-    const soon = all.filter((i) => i.severity === 'soon');
     const enabled = enabledRaw === 'true';
-    const chatId = chatOverride || pulseDest.chatId;
-    const threadId = threadOverride ? parseInt(threadOverride, 10) : pulseDest.threadId;
+    let prev: DigestState | null = null;
+    try { prev = stateRaw ? JSON.parse(stateRaw) : null; } catch { prev = null; }
+    const counts = `${data.renewals.length} renewals, ${data.red.length} red, ${data.thisWeek.length} this week`;
 
-    if (!urgent.length && !soon.length && redZone.count === 0) {
-      await log('success', `quiet day — nothing urgent or due this week${enabled ? '' : ' (digest disabled)'}.`);
-      return NextResponse.json({ posted: false, reason: 'nothing to report' });
+    // No memory yet: a weekday run sets the baseline instead of posting everything as new.
+    if (!weekly && !prev) {
+      if (enabled) await saveState(stateOf(data));
+      await log('success', `baseline recorded, nothing posted (${counts}).`);
+      return NextResponse.json({ posted: false, reason: 'baseline recorded' });
     }
 
-    const lines: string[] = [`⚠️ <b>Needs attention</b> — ${redZone.count} red · ${urgent.length} urgent · ${soon.length} this week`];
-    const red = renderRedZone(redZone);
-    if (red.length) lines.push('', ...red);
-    if (urgent.length) {
-      lines.push('', '🔴 <b>Urgent</b>', ...urgent.slice(0, MAX_PER_SECTION).map(line));
-      if (urgent.length > MAX_PER_SECTION) lines.push(`  …and ${urgent.length - MAX_PER_SECTION} more`);
+    const toPost = weekly ? data : diff(data, prev!);
+    if (isEmpty(toPost)) {
+      if (enabled) await saveState(stateOf(data));
+      await log('success', `${weekly ? 'weekly: nothing open' : 'no change since the last post'} (${counts}).`);
+      return NextResponse.json({ posted: false, reason: weekly ? 'nothing open' : 'no change' });
     }
-    if (soon.length) {
-      lines.push('', '🟠 <b>This week</b>', ...soon.slice(0, MAX_PER_SECTION).map(line));
-      if (soon.length > MAX_PER_SECTION) lines.push(`  …and ${soon.length - MAX_PER_SECTION} more`);
-    }
-    lines.push('', `<a href="${APP}/attention">Open the full list</a> · <a href="${APP}/dashboard">Dashboard</a>`);
-    const message = lines.join('\n');
+    const message = render(toPost, weekly ? 'weekly' : 'changes');
 
     if (!enabled) {
-      await log('success', `PREVIEW (disabled): ${redZone.count} red, ${urgent.length} urgent, ${soon.length} this week.\n\n${message}`);
+      await log('success', `PREVIEW (disabled, ${weekly ? 'weekly' : 'changes'}): ${counts}.\n\n${message}`);
       return NextResponse.json({ posted: false, reason: 'attention_digest_enabled is not true', preview: message });
     }
+    const chatId = chatOverride || pulseDest.chatId;
+    const threadId = threadOverride ? parseInt(threadOverride, 10) : pulseDest.threadId;
     if (!chatId) {
       await log('failed', 'enabled but no destination: set attention_digest_chat_id or the Daily Pulse digest chat.');
       return NextResponse.json({ posted: false, reason: 'no destination' }, { status: 500 });
@@ -108,10 +94,12 @@ export async function GET(request: Request) {
     let posted = false; let sendError: string | null = null;
     try { posted = await TelegramService.sendToChat(chatId, message, 'HTML', threadId ?? undefined); }
     catch (e: any) { sendError = e?.message ?? 'send threw'; }
+    // Only a delivered post moves the baseline, so a failed send is retried as "new" tomorrow.
+    if (posted) await saveState(stateOf(data));
     await log(posted ? 'success' : 'failed', posted
-      ? `${redZone.count} red, ${urgent.length} urgent, ${soon.length} this week — posted to ${chatId}${threadId ? `/${threadId}` : ''}.`
-      : `${redZone.count} red, ${urgent.length} urgent, ${soon.length} this week — Telegram post FAILED${sendError ? `: ${sendError}` : ''}.`);
-    return NextResponse.json({ posted, counts: { red: redZone.count, urgent: urgent.length, soon: soon.length } });
+      ? `${weekly ? 'weekly list' : 'changes'} posted to ${chatId}${threadId ? `/${threadId}` : ''} (${counts}).`
+      : `Telegram post FAILED${sendError ? `: ${sendError}` : ''} (${counts}).`);
+    return NextResponse.json({ posted, weekly, counts: { renewals: data.renewals.length, red: data.red.length, thisWeek: data.thisWeek.length } });
   } catch (err: any) {
     await log('failed', err?.message ?? 'attention-digest crashed');
     return NextResponse.json({ error: 'attention-digest failed', detail: err?.message }, { status: 500 });
