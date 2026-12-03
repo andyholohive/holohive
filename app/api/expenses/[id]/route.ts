@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSuperAdmin } from '@/lib/requireSuperAdmin';
-import { ExpenseService } from '@/lib/expenseService';
+import { companyCardSettlement, ExpenseService } from '@/lib/expenseService';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +46,18 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   ];
   const patch: any = {};
   for (const k of allowed) if (k in body) patch[k] = body[k];
+
+  // Company card on/off. On settles the row (nobody is owed); off returns it
+  // to unpaid so it can be reimbursed. Templates can't be paid, so only send
+  // this for instances and one-time rows.
+  if (typeof body.paid_with_company_card === 'boolean') {
+    patch.paid_with_company_card = body.paid_with_company_card;
+    if (body.paid_with_company_card) {
+      Object.assign(patch, companyCardSettlement(guard.user?.id ?? null));
+    } else {
+      patch.is_paid = false;
+    }
+  }
 
   // Auto-stamp paid_at + paid_by when transitioning is_paid → true
   if (patch.is_paid === true) {

@@ -71,6 +71,7 @@ interface Expense {
   paid_at: string | null;
   paid_by: string | null;
   paid_notes: string | null;
+  paid_with_company_card: boolean;
   deleted_at: string | null;
   created_by: string;
   created_at: string;
@@ -181,6 +182,7 @@ export default function ExpensesPage() {
       if (filterFrequency !== 'all') params.set('frequency', filterFrequency);
       if (filterPaid === 'paid') params.set('paid', 'true');
       if (filterPaid === 'unpaid') params.set('paid', 'false');
+      if (filterPaid === 'company_card') params.set('paid', 'company_card');
 
       const r = await fetch(`/api/expenses?${params.toString()}`, { cache: 'no-store' });
       if (!r.ok) {
@@ -310,7 +312,7 @@ export default function ExpensesPage() {
 
   // ─── CSV export ───────────────────────────────────────────────
   const exportCsv = () => {
-    const headers = ['Date', 'User', 'Amount USD', 'Type', 'Frequency', 'Description', 'Paid', 'Paid At', 'Notes'];
+    const headers = ['Date', 'User', 'Amount USD', 'Type', 'Frequency', 'Description', 'Paid', 'Paid At', 'Company Card', 'Notes'];
     const rows = expenses.map(e => [
       e.expense_date || '',
       userById.get(e.user_id)?.name || e.user_id,
@@ -320,6 +322,7 @@ export default function ExpensesPage() {
       e.description.replace(/[\r\n]+/g, ' '),
       e.is_paid ? 'Yes' : 'No',
       e.paid_at ? new Date(e.paid_at).toISOString().slice(0, 10) : '',
+      e.paid_with_company_card ? 'Yes' : 'No',
       (e.notes || '').replace(/[\r\n]+/g, ' '),
     ]);
     const csv = [headers, ...rows]
@@ -546,11 +549,12 @@ export default function ExpensesPage() {
             </SelectContent>
           </Select>
           <Select value={filterPaid} onValueChange={setFilterPaid}>
-            <SelectTrigger className="w-[120px] h-9 text-sm focus-brand"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-[140px] h-9 text-sm focus-brand"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All paid</SelectItem>
               <SelectItem value="paid">Paid only</SelectItem>
               <SelectItem value="unpaid">Unpaid only</SelectItem>
+              <SelectItem value="company_card">Company card</SelectItem>
             </SelectContent>
           </Select>
           <div className="ml-auto text-xs text-ink-warm-500">{expenses.length} expenses</div>
@@ -574,7 +578,7 @@ export default function ExpensesPage() {
             <TableHeader>
               <TableRow className="bg-cream-50/80 hover:bg-cream-50/80 border-b border-cream-200">
                 <TableHead className="py-2.5 px-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-warm-500 w-10"></TableHead>
-                <TableHead className="py-2.5 px-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-warm-500 w-[90px]">Paid?</TableHead>
+                <TableHead className="py-2.5 px-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-warm-500 w-[120px]">Paid?</TableHead>
                 <TableHead className="py-2.5 px-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-warm-500 w-[110px]">Date</TableHead>
                 <TableHead className="py-2.5 px-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-warm-500 w-[140px]">User</TableHead>
                 <TableHead className="py-2.5 px-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-warm-500 w-[110px] text-right">Amount</TableHead>
@@ -598,7 +602,9 @@ export default function ExpensesPage() {
                       <Checkbox checked={isSelected} onCheckedChange={() => toggleSelected(e.id)} />
                     </TableCell>
                     <TableCell className="py-3.5 px-5">
-                      {e.is_paid ? (
+                      {e.paid_with_company_card ? (
+                        <StatusBadge tone="info">Company card</StatusBadge>
+                      ) : e.is_paid ? (
                         <StatusBadge tone="success">Paid</StatusBadge>
                       ) : (
                         <StatusBadge tone="warning">Unpaid</StatusBadge>
@@ -750,10 +756,12 @@ function AddExpenseDialog({
   const [recurrenceStart, setRecurrenceStart] = useState(new Date().toISOString().slice(0, 10));
   const [recurrenceEnd, setRecurrenceEnd] = useState('');
   const [attachment, setAttachment] = useState<File | null>(null);
+  const [companyCard, setCompanyCard] = useState(false);
 
   useEffect(() => {
     if (open) {
       setUserId(defaultUserId);
+      setCompanyCard(false);
       setAmount('');
       setFrequency('one_time');
       setExpenseType('travel');
@@ -785,6 +793,7 @@ function AddExpenseDialog({
         expense_type: expenseType,
         description,
         notes: notes || null,
+        paid_with_company_card: companyCard,
       };
       if (frequency === 'one_time') {
         body.expense_date = expenseDate;
@@ -848,6 +857,20 @@ function AddExpenseDialog({
                 {users.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            <label htmlFor="expense-company-card" className="mt-2 flex items-start gap-2 cursor-pointer">
+              <Checkbox
+                id="expense-company-card"
+                checked={companyCard}
+                onCheckedChange={(v) => setCompanyCard(v === true)}
+                className="mt-0.5"
+              />
+              <span className="text-sm text-ink-warm-800">
+                Paid with company card
+                <span className="block text-[11px] text-ink-warm-500">
+                  Nothing to reimburse. The user above is who made the purchase.
+                </span>
+              </span>
+            </label>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -1020,6 +1043,22 @@ function DetailDialog({
     }
   };
 
+  const toggleCompanyCard = async () => {
+    const next = !expense.paid_with_company_card;
+    try {
+      const r = await fetch(`/api/expenses/${expense.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paid_with_company_card: next }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      toast({ title: next ? 'Marked as company card' : 'Back to reimbursable', description: next ? 'Nothing to reimburse.' : 'Now shows as unpaid.' });
+      await onRefresh();
+    } catch (err: any) {
+      toast({ title: 'Update failed', description: err?.message ?? 'Unknown error', variant: 'destructive' });
+    }
+  };
+
   const softDelete = () => {
     setDeleteExpensePending(true);
   };
@@ -1121,7 +1160,17 @@ function DetailDialog({
 
           {/* Status row */}
           <div className="flex items-center gap-3 p-3 rounded-lg bg-cream-50 border border-cream-200">
-            {expense.is_paid ? (
+            {expense.paid_with_company_card ? (
+              <>
+                <StatusBadge tone="info">
+                  <CreditCard className="h-3 w-3" /> Company card
+                </StatusBadge>
+                <div className="flex-1">
+                  <p className="text-xs text-ink-warm-500">Nothing to reimburse</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={toggleCompanyCard}>Not company card</Button>
+              </>
+            ) : expense.is_paid ? (
               <>
                 <StatusBadge tone="success">
                   <Check className="h-3 w-3" /> Paid
@@ -1139,6 +1188,9 @@ function DetailDialog({
                 <div className="flex-1">
                   <p className="text-xs text-ink-warm-500">Reimbursement pending</p>
                 </div>
+                <Button variant="outline" size="sm" onClick={toggleCompanyCard}>
+                  <CreditCard className="h-3.5 w-3.5 mr-1" /> Company card
+                </Button>
                 {/* deliberate emerald variant for Mark Paid affordance — matches the
                     Mark Paid button in the bulk action bar; not the brand CTA. */}
                 <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={togglePaid}>

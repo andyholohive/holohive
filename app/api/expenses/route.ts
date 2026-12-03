@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 /**
  * GET /api/expenses
  *   Query params (all optional):
- *     user_id, expense_type, frequency, paid (true|false),
+ *     user_id, expense_type, frequency, paid (true|false|company_card),
  *     from_date, to_date, include_deleted, include_templates, templates_only, limit
  *
  * POST /api/expenses
@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
       expense_type: (sp.get('expense_type') as ExpenseType) || undefined,
       frequency: (sp.get('frequency') as ExpenseFrequency) || undefined,
       paid: sp.get('paid') === 'true' ? true : sp.get('paid') === 'false' ? false : undefined,
+      company_card: sp.get('paid') === 'company_card' ? true : undefined,
       from_date: sp.get('from_date') || undefined,
       to_date: sp.get('to_date') || undefined,
       include_deleted: sp.get('include_deleted') === 'true',
@@ -95,6 +96,7 @@ export async function POST(request: NextRequest) {
       recurrence_end_date: body.recurrence_end_date ?? null,
       expense_date: body.expense_date ?? null,
       created_by: guard.user?.id || body.user_id,
+      paid_with_company_card: body.paid_with_company_card === true,
     });
     return NextResponse.json({ expense: created }, { status: 201 });
   } catch (err: any) {

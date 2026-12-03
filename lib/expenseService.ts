@@ -48,6 +48,7 @@ export interface Expense {
   paid_at: string | null;
   paid_by: string | null;
   paid_notes: string | null;
+  paid_with_company_card: boolean;
   deleted_at: string | null;
   created_by: string;
   created_at: string;
@@ -75,6 +76,7 @@ export interface CreateExpenseInput {
   recurrence_end_date?: string | null;
   expense_date?: string | null;             // required if frequency == one_time
   created_by: string;                       // session user id
+  paid_with_company_card?: boolean;         // nothing to reimburse; instances start settled
 }
 
 export interface UpdateExpenseInput {
@@ -89,6 +91,13 @@ export interface UpdateExpenseInput {
   paid_at?: string | null;
   paid_by?: string | null;
   paid_notes?: string | null;
+  paid_with_company_card?: boolean;
+}
+
+/** Company-card spend is settled the moment it exists: nobody is owed. */
+export const COMPANY_CARD_NOTE = 'Company card';
+export function companyCardSettlement(paidBy: string | null) {
+  return { is_paid: true, paid_at: new Date().toISOString(), paid_by: paidBy, paid_notes: COMPANY_CARD_NOTE };
 }
 
 // ─── Storage bucket constants ─────────────────────────────────────────
@@ -205,6 +214,8 @@ export class ExpenseService {
           notes: input.notes ?? null,
           expense_date: input.expense_date,
           created_by: input.created_by,
+          paid_with_company_card: !!input.paid_with_company_card,
+          ...(input.paid_with_company_card ? companyCardSettlement(input.created_by) : {}),
         })
         .select('*')
         .single();
@@ -230,6 +241,7 @@ export class ExpenseService {
         recurrence_end_date: input.recurrence_end_date ?? null,
         is_template: true,
         created_by: input.created_by,
+        paid_with_company_card: !!input.paid_with_company_card,
       })
       .select('*')
       .single();
@@ -250,6 +262,8 @@ export class ExpenseService {
         expense_date: input.recurrence_start_date,
         is_template: false,
         created_by: input.created_by,
+        paid_with_company_card: !!input.paid_with_company_card,
+        ...(input.paid_with_company_card ? companyCardSettlement(input.created_by) : {}),
       })
       .select('*')
       .single();
@@ -305,6 +319,9 @@ export class ExpenseService {
       .from('expenses')
       .update({ is_paid: false, paid_at: null, paid_by: null, paid_notes: null })
       .in('id', ids)
+      // Company-card spend is never owed; switch it off in the detail view
+      // first if it really was a personal purchase.
+      .eq('paid_with_company_card', false)
       .select('id');
     if (error) throw error;
     return (data || []).length;
@@ -355,6 +372,7 @@ export class ExpenseService {
     expense_type?: ExpenseType;
     frequency?: ExpenseFrequency;
     paid?: boolean;          // true = only paid, false = only unpaid, undefined = both
+    company_card?: boolean;  // true = only company-card spend
     from_date?: string;
     to_date?: string;
     include_deleted?: boolean;
@@ -371,6 +389,7 @@ export class ExpenseService {
     if (opts.frequency) q = q.eq('frequency', opts.frequency);
     if (opts.paid === true) q = q.eq('is_paid', true);
     if (opts.paid === false) q = q.eq('is_paid', false);
+    if (opts.company_card === true) q = q.eq('paid_with_company_card', true);
     if (opts.from_date) q = q.gte('expense_date', opts.from_date);
     if (opts.to_date) q = q.lte('expense_date', opts.to_date);
 

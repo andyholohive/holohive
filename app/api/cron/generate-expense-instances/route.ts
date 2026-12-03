@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { shouldGenerateInstance, Expense } from '@/lib/expenseService';
+import { shouldGenerateInstance, Expense, companyCardSettlement } from '@/lib/expenseService';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -132,6 +132,9 @@ export async function GET(request: Request) {
           expense_date: todayIso,
           is_template: false,
           created_by: tmpl.created_by,
+          // Company-card templates generate settled instances: nobody is owed.
+          paid_with_company_card: !!tmpl.paid_with_company_card,
+          ...(tmpl.paid_with_company_card ? companyCardSettlement(tmpl.created_by) : {}),
         });
 
       if (insErr) {
