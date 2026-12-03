@@ -28,7 +28,7 @@ import {
   RotateCcw,
   // Item icons (mirror Sidebar.tsx's imports)
   Users, Megaphone, Crown, List, Building2, Shield, MessageSquare, Sparkles,
-  FileText, ClipboardList, Sliders, TrendingUp, Handshake, UserPlus,
+  FileText, ClipboardList, Sliders, TrendingUp, Handshake, UserPlus, Activity,
   Send,
   Archive, Link2, BookOpen, CheckCircle, ListTodo, Target, Inbox,
   Bell, Radar, Bot, BarChart3, Settings, Compass, Wallet,
@@ -139,6 +139,7 @@ export const NAV_REGISTRY: NavItemDef[] = [
   // separately in the sidebar.
   { href: '/admin', label: 'Admin Tools', icon: Sliders, section: 'Admin', notForGuest: true },
   { href: '/admin/changelog', label: 'Changelog', icon: Sparkles, section: 'Admin', requiredRole: 'super_admin' },
+  { href: '/usage', label: 'Usage', icon: Activity, section: 'Admin', requiredRole: 'super_admin' },
   // [2026-06-08] Archive promoted out of the Admin Tools tabs to its
   // own sidebar entry — see Sidebar.tsx for the rationale.
   { href: '/archive', label: 'Archive', icon: Archive, section: 'Admin', notForGuest: true },

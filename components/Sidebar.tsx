@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
-import { Users, Megaphone, Crown, List, Building2, Send, PanelLeftClose, PanelLeftOpen, Settings, LogOut, Shield, MessageSquare, Zap, User, FileText, ClipboardList, Sliders, DollarSign, TrendingUp, Handshake, UserPlus, Archive, Sparkles, Link2, ChevronLeft, ChevronRight, BookOpen, CheckCircle, Briefcase, ListTodo, Target, Inbox, LayoutDashboard, ShieldCheck, ChevronDown, Bell, Radar, Bot, BarChart3, Star, SlidersHorizontal, Compass, Menu, X, Wallet, Repeat2, Search, AlertTriangle } from 'lucide-react';
+import { Users, Megaphone, Crown, List, Building2, Send, PanelLeftClose, PanelLeftOpen, Settings, LogOut, Shield, MessageSquare, Zap, User, FileText, ClipboardList, Sliders, DollarSign, TrendingUp, Handshake, UserPlus, Archive, Sparkles, Link2, ChevronLeft, ChevronRight, BookOpen, CheckCircle, Briefcase, ListTodo, Target, Inbox, LayoutDashboard, ShieldCheck, ChevronDown, Bell, Radar, Bot, BarChart3, Star, SlidersHorizontal, Compass, Menu, X, Wallet, Repeat2, Search, AlertTriangle, Activity } from 'lucide-react';
 import { SidebarCustomizeDialog, NAV_BY_HREF, NAV_REGISTRY, isItemAvailable, type AvailabilityCtx } from '@/components/SidebarCustomize';
 import { ThemeToggleButton } from '@/components/theme-toggle';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePageViewTracking } from '@/hooks/usePageViewTracking';
 import { canViewPortfolio } from '@/lib/portfolioAccess';
 import GlobalCommandPalette, { openCommandPalette } from '@/components/command/GlobalCommandPalette';
 import { supabase } from '@/lib/supabase';
@@ -34,6 +35,9 @@ export default function Sidebar({ children }: SidebarProps) {
   const router = useRouter();
   const { userProfile, signOut, loading: authLoading } = useAuth();
   const { isGuest, canView, loading: guestLoading, hasMemberGrant, canSeePage, isGuestView, previewing, roleView, isMemberBlocked } = useGuestPermissions();
+  // Usage tracking (HQ T-1719): every protected page renders inside this
+  // shell, so this is the one place that sees every in-app navigation.
+  usePageViewTracking(pathname, userProfile?.id);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = React.useState(() => {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('sidebarCollapsed');
@@ -311,7 +315,7 @@ export default function Sidebar({ children }: SidebarProps) {
       resources:   ['/templates', '/sops', '/initiatives', '/team', '/expenses', '/links'],
       measurement: ['/mindshare', '/intelligence/client-watch', '/wallets'],
       logistics:   ['/crm/submissions', '/crm/telegram', '/intelligence/telegram', '/forms'],
-      admin:       ['/admin', '/archive'],
+      admin:       ['/admin', '/archive', '/usage'],
     };
 
     // Find which section (if any) owns the current path.
@@ -984,6 +988,7 @@ export default function Sidebar({ children }: SidebarProps) {
                       mental model for archived content. */}
                   {canSeePage("/admin") && <NavItem href="/admin" icon={Sliders} label="Admin Tools" />}
                   {roleView === 'super_admin' && <NavItem href="/admin/changelog" icon={Sparkles} label="Changelog" />}
+                  {roleView === 'super_admin' && <NavItem href="/usage" icon={Activity} label="Usage" />}
                   {canSeePage("/archive") && <NavItem href="/archive" icon={Archive} label="Archive" />}
                 </CollapsibleSection>
               )}
