@@ -23,6 +23,8 @@ export interface Form {
    *  Distinct from `enable_thank_you_page`, which repurposes the form's own
    *  last page and only exists on multi-page forms. */
   thank_you_message?: string | null;
+  /** Shown when a respondent fails a qualifying question. Null = default text. */
+  gate_fail_message?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -40,6 +42,8 @@ export interface FormField {
   is_yes_no_dropdown: boolean | null; // For select fields, indicates this is a Yes/No dropdown
   require_yes_reason: boolean | null; // Require reason input when "Yes" is selected
   require_no_reason: boolean | null; // Require reason input when "No" is selected
+  /** Qualifying question: passing answers (checkbox: all must be ticked). Null = not a gate. See lib/formGate. */
+  gate_answers?: string[] | null;
   display_order: number;
   page_number: number;
   created_at: string;
@@ -82,6 +86,7 @@ export interface UpdateFormData {
   enable_thank_you_page?: boolean | null;
   thank_you_message?: string | null;
   page_count?: number | null;
+  gate_fail_message?: string | null;
 }
 
 export interface CreateFieldData {
@@ -112,6 +117,7 @@ export interface UpdateFieldData {
   is_yes_no_dropdown?: boolean | null;
   require_yes_reason?: boolean | null;
   require_no_reason?: boolean | null;
+  gate_answers?: string[] | null;
   display_order?: number;
   page_number?: number;
 }

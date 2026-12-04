@@ -16,6 +16,7 @@ import { useSearchParams } from 'next/navigation';
 import { FormService, FormWithFields, FieldType } from '@/lib/formService';
 import { CheckCircle2, FileText, Loader, Calendar as CalendarIcon, Upload, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import { formatDate as fmtDate } from '@/lib/dateFormat';
+import { DEFAULT_GATE_FAIL_MESSAGE, failedGates } from '@/lib/formGate';
 
 // Create a standalone Supabase client for public access
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -36,6 +37,8 @@ export default function PublicFormPage({ params }: { params: { id: string } }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  // Qualifying question failed [Jdot/Bolt 2026-12-04] — see lib/formGate.
+  const [gateFailed, setGateFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Form data
@@ -256,6 +259,13 @@ export default function PublicFormPage({ params }: { params: { id: string } }) {
     e?.preventDefault();
     e?.stopPropagation();
     if (validateCurrentPage()) {
+      // Qualifying questions on this page must pass before the respondent
+      // can see the rest of the form.
+      if (form && failedGates(form.fields, formData, currentPage).length > 0) {
+        setGateFailed(true);
+        if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       setCurrentPage(prev => Math.min(prev + 1, totalPages));
       setValidationErrors({});
       setSubmitBlockedMsg(null);
@@ -339,6 +349,14 @@ export default function PublicFormPage({ params }: { params: { id: string } }) {
     }
     setSubmitBlockedMsg(null);
 
+    // A single-page form (or a gate placed later) is checked again here; the
+    // submit API enforces the same rule.
+    if (form && failedGates(form.fields, formData).length > 0) {
+      setGateFailed(true);
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     try {
       setSubmitting(true);
 
@@ -415,6 +433,11 @@ export default function PublicFormPage({ params }: { params: { id: string } }) {
       }
       setSubmitted(true);
     } catch (error: any) {
+      // The submit API enforces qualifying questions too; show the same screen.
+      if (error?.message === 'not_eligible') {
+        setGateFailed(true);
+        return;
+      }
       console.error('Error submitting form:', error);
       // Show a recoverable inline banner on the form itself instead of the
       // full-page `error` takeover ("Form Not Available"). A transient network
@@ -1027,6 +1050,26 @@ export default function PublicFormPage({ params }: { params: { id: string } }) {
           </div>
           <h2 className="text-3xl font-bold text-gray-900 mb-4">Form Not Available</h2>
           <p className="text-lg text-gray-600 leading-relaxed">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Didn't pass a qualifying question.
+  if (gateFailed && !submitted) {
+    return (
+      <div className="min-h-screen bg-white flex items-center justify-center px-6">
+        <div className="text-center max-w-md">
+          <div className="flex justify-center mb-6">
+            <Image src="/images/logo.png" alt="Logo" width={60} height={60} className="rounded-xl" />
+          </div>
+          <h2 className="text-3xl font-bold text-gray-900 mb-4">Not eligible yet</h2>
+          <p className="text-lg text-gray-600 leading-relaxed whitespace-pre-line">
+            {form?.gate_fail_message?.trim() || DEFAULT_GATE_FAIL_MESSAGE}
+          </p>
+          <Button variant="outline" className="mt-8" onClick={() => setGateFailed(false)}>
+            Go back and change my answers
+          </Button>
         </div>
       </div>
     );

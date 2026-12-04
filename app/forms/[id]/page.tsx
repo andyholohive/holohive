@@ -31,6 +31,7 @@ import { CSS } from '@dnd-kit/utilities';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { formatDate, formatDateTime } from '@/lib/dateFormat';
+import { DEFAULT_GATE_FAIL_MESSAGE } from '@/lib/formGate';
 
 // v11: tone map for form status pills. Replaces FormService.getStatusColor
 // (which returns inline bg-X-100 text-X-800 pills) — render with <StatusBadge>.
@@ -79,6 +80,8 @@ function SortableFieldItem({ field, handleOpenFieldDialog, handleDeleteField, ed
   const [editRequireNoReason, setEditRequireNoReason] = useState(field.require_no_reason || false);
   const [editOptions, setEditOptions] = useState<string[]>(field.options || []);
   const [isYesNoDropdown, setIsYesNoDropdown] = useState(field.is_yes_no_dropdown || false);
+  // Qualifying question [Jdot/Bolt 2026-12-04] — see lib/formGate.
+  const [editGateAnswers, setEditGateAnswers] = useState<string[] | null>(field.gate_answers ?? null);
   const [newOption, setNewOption] = useState('');
   const labelEditRef = useRef<HTMLDivElement>(null);
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -98,7 +101,8 @@ function SortableFieldItem({ field, handleOpenFieldDialog, handleDeleteField, ed
     setEditRequireNoReason(field.require_no_reason || false);
     setEditOptions(field.options || []);
     setIsYesNoDropdown(field.is_yes_no_dropdown || false);
-  }, [field.label, field.required, field.field_type, field.allow_multiple, field.include_other, field.allow_attachments, field.require_yes_reason, field.require_no_reason, field.is_yes_no_dropdown, field.options, field.id]);
+    setEditGateAnswers(field.gate_answers ?? null);
+  }, [field.label, field.required, field.field_type, field.allow_multiple, field.include_other, field.allow_attachments, field.require_yes_reason, field.require_no_reason, field.is_yes_no_dropdown, field.options, field.gate_answers, field.id]);
 
   // Focus label input when entering edit mode
   useEffect(() => {
@@ -226,6 +230,12 @@ function SortableFieldItem({ field, handleOpenFieldDialog, handleDeleteField, ed
       require_yes_reason: editRequireYesReason,
       require_no_reason: editRequireNoReason,
       options: editOptions.length > 0 ? editOptions : undefined,
+      // Only choice questions can gate, and only on answers that still exist.
+      gate_answers: ['radio', 'select', 'checkbox'].includes(editFieldType) && editGateAnswers
+        ? (editGateAnswers.filter(a => editOptions.includes(a)).length > 0
+            ? editGateAnswers.filter(a => editOptions.includes(a))
+            : null)
+        : null,
     });
     setEditingFieldId(null);
   };
@@ -241,6 +251,7 @@ function SortableFieldItem({ field, handleOpenFieldDialog, handleDeleteField, ed
     setEditRequireNoReason(field.require_no_reason || false);
     setEditOptions(field.options || []);
     setIsYesNoDropdown(field.is_yes_no_dropdown || false);
+    setEditGateAnswers(field.gate_answers ?? null);
     setEditingFieldId(null);
   };
 
@@ -939,6 +950,45 @@ function SortableFieldItem({ field, handleOpenFieldDialog, handleDeleteField, ed
               <Label className="text-sm">Include "Other" option</Label>
             </div>
           )}
+          {['radio', 'select', 'checkbox'].includes(editFieldType) && editOptions.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  checked={editGateAnswers !== null}
+                  onCheckedChange={(checked) => setEditGateAnswers(checked ? [] : null)}
+                />
+                <Label className="text-sm">Qualifying question (must pass to continue)</Label>
+              </div>
+              {editGateAnswers !== null && (
+                <div className="space-y-1.5 border-l-2 border-brand/40 pl-4">
+                  <p className="text-xs text-ink-warm-500">
+                    {editFieldType === 'checkbox'
+                      ? 'Tick the boxes a respondent must check. All of them are required to continue.'
+                      : 'Tick the answers that qualify. Any one of them lets the respondent continue.'}
+                  </p>
+                  {editOptions.map(opt => (
+                    <div key={opt} className="flex items-center gap-2">
+                      <Checkbox
+                        checked={editGateAnswers.includes(opt)}
+                        onCheckedChange={(checked) =>
+                          setEditGateAnswers(prev => {
+                            const cur = prev ?? [];
+                            return checked ? [...cur.filter(a => a !== opt), opt] : cur.filter(a => a !== opt);
+                          })}
+                      />
+                      <Label className="text-sm font-normal">{opt}</Label>
+                    </div>
+                  ))}
+                  {editGateAnswers.length === 0 && (
+                    <p className="text-xs text-amber-700">Pick at least one answer, or this question won&apos;t gate anything.</p>
+                  )}
+                  <p className="text-xs text-ink-warm-500">
+                    Put qualifying questions on the first page. Respondents who don&apos;t pass see the not-eligible message from Form Settings and can&apos;t go further.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
           {editFieldType === 'select' && isYesNoDropdown && (
             <div className="space-y-2 border-l-2 border-cream-300 pl-4">
               <Label className="text-sm text-ink-warm-700 mb-2">Reason Options</Label>
@@ -1026,6 +1076,9 @@ function SortableFieldItem({ field, handleOpenFieldDialog, handleDeleteField, ed
             <Label>
               <span dangerouslySetInnerHTML={{ __html: field.label }} style={{ whiteSpace: 'pre-wrap' }} />
               {field.required && <span className="text-rose-500 ml-1">*</span>}
+              {(field.gate_answers?.length ?? 0) > 0 && (
+                <StatusBadge tone="brand" size="sm" className="ml-2 align-middle">Qualifying</StatusBadge>
+              )}
             </Label>
             <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
               <Button
@@ -1236,6 +1289,7 @@ export default function FormBuilderPage() {
   const [editedStatus, setEditedStatus] = useState<FormStatus>('draft');
   // Post-submit close-out. Blank = the default sentence on the success screen.
   const [editedThankYou, setEditedThankYou] = useState('');
+  const [editedGateFail, setEditedGateFail] = useState('');
   const [isSavingInfo, setIsSavingInfo] = useState(false);
 
   // Field editor state
@@ -1330,6 +1384,7 @@ export default function FormBuilderPage() {
       setEditedName(data.name);
       setEditedDescription(data.description || '');
       setEditedThankYou((data as any).thank_you_message || '');
+      setEditedGateFail((data as any).gate_fail_message || '');
       setEditedStatus(data.status);
 
       // Page count comes from the form, not the fields. A page with no fields
@@ -1408,6 +1463,7 @@ export default function FormBuilderPage() {
         // an empty string — otherwise the success screen would render a blank
         // line where the confirmation sentence belongs.
         thank_you_message: editedThankYou.trim() || null,
+        gate_fail_message: editedGateFail.trim() || null,
       });
       toast({ title: 'Form updated' });
       setIsEditingInfo(false);
@@ -2350,6 +2406,19 @@ export default function FormBuilderPage() {
                           />
                           <p className="mt-1 text-xs text-ink-warm-500">
                             Shown under &ldquo;Thank you!&rdquo; once the form is submitted. Leave blank for the default.
+                          </p>
+                        </div>
+                        <div>
+                          <Label className="text-sm text-ink-warm-700">Message when someone doesn&apos;t qualify</Label>
+                          <Textarea
+                            value={editedGateFail}
+                            onChange={(e) => setEditedGateFail(e.target.value)}
+                            rows={3}
+                            placeholder={DEFAULT_GATE_FAIL_MESSAGE}
+                            className="focus-brand"
+                          />
+                          <p className="mt-1 text-xs text-ink-warm-500">
+                            Shown when an answer to a qualifying question doesn&apos;t pass. Leave blank for the default.
                           </p>
                         </div>
                         <div className="flex items-center gap-4">

@@ -5,6 +5,7 @@ import { TelegramService } from '@/lib/telegramService';
 import { escapeHtml } from '@/lib/telegramHtml';
 import { authorizePortalEmail } from '@/lib/portalDocAuth';
 import { fireActionBoardRule } from '@/lib/actionBoardService';
+import { failedGates, type GateField } from '@/lib/formGate';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +91,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Form not found' }, { status: 404 });
     }
     const realFormId = (form as any).id as string;
+
+    // Qualifying questions [Jdot/Bolt 2026-12-04]: the public form stops at a
+    // failing gate, but this route is public, so the same rule is enforced
+    // here — skipping the page in the browser doesn't get round it. Not
+    // logged as a submission failure: it's a respondent who didn't qualify.
+    const { data: gateFields } = await (supabaseAdmin as any)
+      .from('form_fields')
+      .select('id, field_type, gate_answers, page_number')
+      .eq('form_id', realFormId)
+      .not('gate_answers', 'is', null);
+    const failed = failedGates((gateFields ?? []) as GateField[], (response_data ?? {}) as Record<string, unknown>);
+    if (failed.length > 0) {
+      return NextResponse.json(
+        { error: 'not_eligible', message: 'A qualifying answer did not pass, so this response was not accepted.' },
+        { status: 403 },
+      );
+    }
 
     // Insert form response
     const { data: response, error } = await supabaseAdmin
