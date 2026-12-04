@@ -45,6 +45,7 @@ export const maxDuration = 60;
 const EXPECTED_DAILY_MAX: Record<string, number> = {
   KOREAN_EXCHANGES: 24,        // hourly
   ACTIVATION_SYNC: 24,         // hourly — activation microsite snapshot sync
+  READER_POST_FLAGS: 8,        // every 3h — posted-not-submitted check (Week View Phase 1)
   MINDSHARE_SCAN: 48,          // every 30 min
   GOOGLE_MEETING_REMINDERS: 288, // every 5 min
   DISCOVERY: 2,                // daily (sometimes 2x if runs_per_day=2)
