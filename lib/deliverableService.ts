@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { TaskService, Task } from './taskService';
 import { resolveStintId } from './stintAnchor';
+import { fetchAllRows } from './paginateSelect';
 import { resolveActionItemsForSteps } from './actionBoardService';
 
 // ==================== TYPES ====================
@@ -900,16 +901,40 @@ export class DeliverableService {
 
       const templateMap = new Map((templates || []).map((t: any) => [t.id, t as DeliverableTemplate]));
 
-      // For each deliverable, count completed subtasks
+      // [2026-12-04, spec v19 §11] Parents and subtasks are fetched in
+      // batches. This used to await two queries per deliverable in sequence
+      // (~330 round trips for 164 deliverables), so /tasks/deliverables sat
+      // on its skeleton. Subtasks are paged: ~6 per deliverable passes the
+      // 1000-row cap. Same shapes as getSubtasks (sort_order) / getTaskById.
+      const parentIds = Array.from(new Set(data.map((d: any) => d.parent_task_id).filter(Boolean))) as string[];
+      const parentById = new Map<string, Task>();
+      const subtasksByParent = new Map<string, Task[]>();
+      for (let i = 0; i < parentIds.length; i += 150) {
+        const ids = parentIds.slice(i, i + 150);
+        const [parentsRes, subsRes] = await Promise.all([
+          supabase.from('tasks').select('*').in('id', ids),
+          fetchAllRows<Task>(() => supabase.from('tasks').select('*').in('parent_task_id', ids), { orderCol: 'sort_order' }),
+        ]);
+        if (parentsRes.error) throw parentsRes.error;
+        if (subsRes.error) throw subsRes.error;
+        for (const t of (parentsRes.data || []) as Task[]) parentById.set(t.id, t);
+        for (const t of subsRes.data) {
+          const key = (t as any).parent_task_id as string;
+          const list = subtasksByParent.get(key) || [];
+          list.push(t);
+          subtasksByParent.set(key, list);
+        }
+      }
+
       const results: DeliverableWithProgress[] = [];
       for (const d of data) {
         const del = d as Deliverable;
         const template = templateMap.get(del.template_id);
         if (!template) continue;
 
-        const subtasks = await TaskService.getSubtasks(del.parent_task_id);
+        const subtasks = subtasksByParent.get(del.parent_task_id) || [];
         const completedSteps = subtasks.filter(s => s.status === 'complete').length;
-        const parentTask = await TaskService.getTaskById(del.parent_task_id);
+        const parentTask = parentById.get(del.parent_task_id) ?? null;
 
         results.push({
           ...del,

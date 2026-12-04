@@ -208,10 +208,15 @@ export async function POST(
       const sent = await TelegramService.sendToChat(
         targetChatId,
         text,
-        'Markdown', // Service formatter emits markdown links
+        'HTML', // formatter emits HTML with escaped names [spec v19 §11]
         targetThreadId ? parseInt(targetThreadId, 10) : undefined,
       );
-      return NextResponse.json({ ok: sent, target: globalChatId ? 'global' : 'per-campaign' });
+      return NextResponse.json({
+        ok: sent,
+        target: globalChatId ? 'global' : 'per-campaign',
+        // Say so when Telegram refused it; the UI used to show nothing.
+        ...(sent ? {} : { error: 'Telegram did not accept the confirmed-lineup post. Check the bot is in the chat and the topic exists.' }),
+      });
     }
 
     if (event === 'unlocked') {

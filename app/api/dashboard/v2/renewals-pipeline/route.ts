@@ -24,13 +24,20 @@ import { adminSupabase, getStandardClients, getRelevantClients, renewalToneFor }
 import { getCampaignWeek } from '@/lib/campaignWeekHelpers';
 import { getDashboardConfig } from '@/lib/dashboard/config';
 import { getPipelineSnapshot, ACTIVE_PIPELINE_STAGES } from '@/lib/dashboard/pipeline-source';
+import { requireRole } from '@/lib/requireSuperAdmin';
 
 export const dynamic = 'force-dynamic';
 
 const CACHE_TTL_MS = 60_000;
 let cached: { value: any; at: number } | null = null;
 
-export async function GET() {
+export async function GET(request: Request) {
+  // [2026-12-04, spec v19 §11] These routes had no role check, only the
+  // session middleware: a guest or a pending sign-up could read team,
+  // client and pipeline data directly. Leadership-only access is Phase 3.
+  const guard = await requireRole(request, ['member', 'admin', 'super_admin']);
+  if (!guard.ok) return guard.response;
+
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
     return NextResponse.json(cached.value);
   }

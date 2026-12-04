@@ -13,6 +13,7 @@
  * accepts. We map here so the CHECK constraints pass.
  */
 
+import { kstIsoDate } from '@/lib/dateFormat';
 import { applyTelegramMetrics } from '@/lib/telegramPostMetrics';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { markLineupSlotPosted } from './lineupSlotSync';
@@ -77,14 +78,15 @@ export async function createApprovedContentsRow(
   }
 
   const contentsType = mapSubmissionTypeToContents(input.contentType);
-  const nowIso = new Date().toISOString();
 
   // Use the KOL-reported post date (content_items.posted_at, captured at
   // /submit) as the activation_date, not the approval date [Andy + Jdot
   // 2026-07-15]. Falls back to today when absent (legacy submissions). Keeps
   // the Content Dashboard's activation_date consistent with the SPA's week
   // bucketing.
-  let activationDate = nowIso.slice(0, 10);
+  // Fallback is today in KOREA time: the UTC day dated a post approved
+  // 00:00–08:59 KST to the day before [spec v19 §11].
+  let activationDate = kstIsoDate();
   const { data: itemRow } = await (admin as any)
     .from('content_items')
     .select('posted_at')

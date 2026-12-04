@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { createServerClient } from '@/lib/supabase-server';
 import { createClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
@@ -28,21 +27,20 @@ export const dynamic = 'force-dynamic';
  * proves the main session, a coverage row proves the spare.
  */
 
-const FEEDS: Array<{ key: string; label: string; table: string; column: string; staleHours: number; via: string }> = [
-  { key: 'corpus', label: 'Channel posts (mindshare crawl)', table: 'tg_channel_posts', column: 'pulled_at', staleHours: 24, via: 'Main session · GHA 3-hourly' },
+// onDemand: runs only when someone asks, so going quiet is 'idle', not a
+// failure. The coverage account read as dead on 12/02 for this reason [spec v19 §11].
+const FEEDS: Array<{ key: string; label: string; table: string; column: string; staleHours: number; via: string; onDemand?: boolean }> = [
+  { key: 'corpus', label: 'Channel posts (mindshare crawl)', table: 'tg_channel_posts', column: 'pulled_at', staleHours: 24, via: 'Main session · GHA every 6 hours' },
   { key: 'mentions', label: 'Project mentions', table: 'tg_mentions', column: 'created_at', staleHours: 48, via: 'HHP cron · mindshare-scan' },
   { key: 'comments', label: 'Post comments', table: 'post_comments', column: 'created_at', staleHours: 48, via: 'Main session · GHA daily' },
   { key: 'snapshots', label: 'KOL channel snapshots', table: 'kol_channel_snapshots', column: 'created_at', staleHours: 24 * 35, via: 'Main session · GHA monthly' },
-  { key: 'coverage', label: 'Coverage contracts', table: 'tg_coverage_contracts', column: 'generated_at', staleHours: 24 * 90, via: 'Coverage session · on demand' },
+  { key: 'coverage', label: 'Coverage contracts', table: 'tg_coverage_contracts', column: 'generated_at', staleHours: 24 * 90, via: 'Coverage session · on demand', onDemand: true },
 ];
 
 export async function GET() {
-  const cookieStore = cookies();
-  const sb = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { get(n: string) { return cookieStore.get(n)?.value; }, set() {}, remove() {} } },
-  );
+  // Project helper (getAll/setAll): the {get,set,remove} adapter throws on
+  // @supabase/ssr 0.7+ (CLAUDE.md) [2026-12-04].
+  const sb = await createServerClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -66,7 +64,9 @@ export async function GET() {
       age_hours: ageHours,
       // "stale" means the feed stopped producing, which is the shape every
       // past failure took. Never-run is reported separately from stopped.
-      status: last === null ? 'never' : (ageHours as number) > f.staleHours ? 'stale' : 'fresh',
+      status: last !== null && (ageHours as number) <= f.staleHours ? 'fresh'
+        : f.onDemand ? 'idle'
+        : last === null ? 'never' : 'stale',
     };
   }));
 
@@ -158,8 +158,6 @@ export async function GET() {
 
   const corpus = feeds.find(f => f.key === 'corpus');
   const coverage = feeds.find(f => f.key === 'coverage');
-  const { count: coverageChannels } = await (supabase as any)
-    .from('tg_channel_coverage').select('*', { count: 'exact', head: true });
 
   return NextResponse.json({
     ok: true,
@@ -190,7 +188,8 @@ export async function GET() {
         secret: 'COVERAGE_TG_*',
         proof: 'Last coverage scan row',
         last_at: coverage?.last_at ?? null,
-        status: (coverageChannels ?? 0) > 0 ? (coverage?.status ?? 'never') : 'never',
+        // On demand: unused is idle, not broken.
+        status: coverage?.status === 'fresh' ? 'fresh' : 'idle',
       },
     ],
   });

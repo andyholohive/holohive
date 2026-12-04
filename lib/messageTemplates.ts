@@ -77,22 +77,22 @@ export const TEMPLATE_META: Record<TemplateKey, TemplateMeta> = {
     appended: 'Approve / Reject buttons are attached automatically.',
   },
   tmpl_lineup_reminder_friday: {
-    default: '⏰ <b>Lineup deadline — Friday check</b>\nNext week\'s lineup (week of {week}) not yet proposed:',
+    default: '⏰ <b>Lineup deadline — tonight</b>\nNext week\'s lineup (week of {week}) must be set up by 23:59 Korea time. Not yet proposed:',
     vars: ['week'],
     format: 'HTML',
     appended: 'The list of offending campaigns is appended automatically.',
   },
   tmpl_lineup_reminder_monday: {
-    default: '⏰ <b>Lineup deadline — Monday check</b>\nThis week\'s lineup (week of {week}) not yet approved:',
+    default: '⏰ <b>Lineup still pending</b>\nThis week\'s lineup (week of {week}) not yet confirmed:',
     vars: ['week'],
     format: 'HTML',
     appended: 'The list of offending campaigns is appended automatically.',
   },
   tmpl_lineup_reminder_thursday: {
-    default: '⏰ <b>Lineup deadline — Thursday check</b>\nThis week\'s lineup (week of {week}) not fully posted:',
+    default: '⏰ <b>Lineup reminder</b>\nNext week\'s lineup (week of {week}) is due by Friday 23:59 Korea time. Not yet proposed:',
     vars: ['week'],
     format: 'HTML',
-    appended: 'The list of campaigns with unposted KOLs is appended automatically.',
+    appended: 'The list of offending campaigns is appended automatically.',
   },
   /**
    * Korean onboarding message sent into a KOL's group chat the first time

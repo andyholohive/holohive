@@ -85,6 +85,32 @@ export function formatDateTime(input: DateInput): string {
   return `${date} ${time}`;
 }
 
+/**
+ * "12/15/2025 3:45 PM KST" — date + time in Korea time, whatever timezone
+ * the code runs in. Use for anything a server writes for people to read
+ * (bot messages, cron reports): Vercel runs in UTC, so formatDateTime there
+ * prints a time nine hours off what the team sees in HHP [Week View spec
+ * v19 §11, 2026-12-04].
+ */
+export function formatDateTimeKst(input: DateInput): string {
+  const d = toDate(input);
+  if (!d) return '';
+  const date = d.toLocaleDateString('en-US', { ...DATE_OPTS, timeZone: 'Asia/Seoul' });
+  const time = d.toLocaleTimeString('en-US', { ...TIME_OPTS, timeZone: 'Asia/Seoul' });
+  return `${date} ${time} KST`;
+}
+
+/**
+ * ISO YYYY-MM-DD of the Korea-time calendar day for an instant (default
+ * now). STORAGE ONLY, like toIsoDate. A server running in UTC otherwise
+ * dates anything done 00:00–08:59 KST to the previous day.
+ */
+export function kstIsoDate(input: DateInput = new Date()): string {
+  const d = toDate(input);
+  if (!d) return '';
+  return new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
 /** "3:45 PM" — time-only, when the date is implied. */
 export function formatTime(input: DateInput): string {
   const d = toDate(input);

@@ -11,7 +11,7 @@
  *    21 = soon.
  *  - Weekly lineup: only for campaigns that ran a lineup in the last 3
  *    weeks (a campaign that never uses lineups isn't "missing" one). No
- *    lineup past the Tuesday deadline = urgent, before it = soon, still a
+ *    lineup past the Friday-before deadline = urgent, before it = soon, still a
  *    draft = soon. Slots missed last week = soon.
  *  - Delivery-log drafts (client_delivery_log.pending_review) = soon.
  *  - Korea Signal weekly reports awaiting approval, from the last 8 days = soon.
@@ -132,7 +132,7 @@ export async function loadAttention(db: SupabaseClient): Promise<AttentionItem[]
           title: past ? `No lineup for week ${weekNo}` : `Week ${weekNo} lineup due ${deadlineLabel(thisWeek)}`,
           detail: past
             ? `${camp.name}: the ${deadlineLabel(thisWeek)} deadline passed, so this week runs without one.`
-            : `${camp.name}: set it up by the end of Tuesday, Korea time.`,
+            : `${camp.name}: set it up by the end of the Friday before the week, Korea time.`,
           href: lineupHref,
           hrefLabel: 'Open lineups',
         });

@@ -88,7 +88,7 @@ import {
   mondayOfCampaignWeek,
   currentWeekNumber,
 } from '@/lib/lineupManagerService';
-import { addWeeks, canStartLineup, deadlineLabel, lineupWeekEnded } from '@/lib/lineupDeadline';
+import { addWeeks, canStartLineup, deadlineLabel, lineupSetupDeadline, lineupWeekEnded } from '@/lib/lineupDeadline';
 import { KolBriefService } from '@/lib/kolBriefService';
 import { getCampaignWeekState } from '@/lib/campaignWeekHelpers';
 
@@ -705,8 +705,9 @@ export default function LineupsTab({
         toast({ title: 'Notification skipped', description: notifyResult.reason || 'Bot dispatch not configured.' });
       } else if (notifyResult.ok) {
         toast({ title: 'Ops chat post sent', description: notifyResult.recipient ? `→ ${notifyResult.recipient}` : undefined });
-      } else if (notifyResult.error) {
-        toast({ title: 'Notification failed', description: notifyResult.error, variant: 'destructive' });
+      } else {
+        // A failed send with no error text used to show nothing at all.
+        toast({ title: 'Notification failed', description: notifyResult.error || 'The bot could not post the confirmed lineup.', variant: 'destructive' });
       }
     } catch (err: any) {
       toast({ title: 'Confirm failed', description: err?.message, variant: 'destructive' });
@@ -1039,7 +1040,7 @@ export default function LineupsTab({
               return (
                 <Button size="sm" variant="ghost" onClick={handleDuplicate} disabled={busy}
                   title={offset > 1
-                    ? `Copies this lineup to Week ${target}. Earlier weeks are past their Tuesday deadline.`
+                    ? `Copies this lineup to Week ${target}. Earlier weeks are past their setup deadline.`
                     : `Copies this lineup to Week ${target} as a draft.`}>
                   <Copy className="h-3.5 w-3.5 mr-1" />
                   Duplicate to Week {target}
@@ -1087,17 +1088,19 @@ export default function LineupsTab({
 
         {/* ─── Body ─── */}
         {!lineup ? (() => {
-          // Tuesday deadline [Bolt 2026-10-06]: say it before anyone hits it.
+          // Setup deadline (Friday before the week, KST) [Bolt 2026-10-06, moved 2026-12-04]: say it before anyone hits it.
           const weekOf = mondayOfCampaignWeek(campaignStartDate, selectedWeek);
           const allowed = canStartLineup(weekOf, selectedWeek);
-          const thisWeekStarted = Date.now() >= Date.parse(`${weekOf}T00:00:00+09:00`);
+          // The cutoff is now the Friday BEFORE the week, so a week that has
+          // started is already closed; flag the deadline once it is under a week away.
+          const deadlineSoon = lineupSetupDeadline(weekOf).getTime() - Date.now() < 7 * 86_400_000;
           return (
             <div className="border border-cream-200 rounded-lg bg-white">
               <EmptyState
                 icon={ListChecks}
                 title={allowed.ok ? `No lineup for Week ${selectedWeek} yet` : `No lineup for Week ${selectedWeek}`}
                 description={allowed.ok
-                  ? `Start a draft, pick KOLs from the roster, propose for review.${thisWeekStarted ? ` Set it up by ${deadlineLabel(weekOf)} (Korea time).` : ''}`
+                  ? `Start a draft, pick KOLs from the roster, propose for review.${deadlineSoon ? ` Set it up by ${deadlineLabel(weekOf)} (Korea time).` : ''}`
                   : allowed.reason}
                 className="py-12"
               >

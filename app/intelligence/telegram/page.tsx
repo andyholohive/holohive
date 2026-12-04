@@ -31,7 +31,7 @@ import { ChatsManager } from '@/components/telegram/ChatsManager';
 
 type Feed = {
   key: string; label: string; via: string; rows: number;
-  last_at: string | null; age_hours: number | null; status: 'fresh' | 'stale' | 'never';
+  last_at: string | null; age_hours: number | null; status: 'fresh' | 'stale' | 'never' | 'idle';
 };
 type Run = {
   agent_name: string; total: number; failed: number;
@@ -161,11 +161,11 @@ export default function TelegramOpsPage() {
       {header}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-        <KpiCard icon={Database} label="Readers producing" value={`${feeds.filter(f => f.status === 'fresh').length}/${feeds.length}`}
+        <KpiCard icon={Database} label="Readers producing" value={`${feeds.filter(f => f.status === 'fresh').length}/${feeds.filter(f => f.status !== 'idle').length}`}
           sub={stopped.length ? `${stopped.length} stopped` : 'all fresh'} accent={stopped.length ? 'rose' : 'emerald'} />
         <KpiCard icon={Activity} label="Jobs (7d)" value={runs.length} sub={`${failingJobs.length} failing`} accent={failingJobs.length ? 'amber' : 'gray'} />
-        <KpiCard icon={KeyRound} label="Sessions" value={accounts.filter(a => a.status === 'fresh').length + '/' + accounts.length}
-          sub="proven by recent output" accent="brand" />
+        <KpiCard icon={KeyRound} label="Sessions" value={accounts.filter(a => a.status === 'fresh').length + '/' + accounts.filter(a => a.status !== 'idle').length}
+          sub={accounts.some(a => a.status === 'idle') ? 'always-on · on-demand idle' : 'proven by recent output'} accent="brand" />
         <KpiCard icon={Database} label="Corpus rows" value={(feeds.find(f => f.key === 'corpus')?.rows ?? 0).toLocaleString('en-US')} sub="tg_channel_posts" accent="sky" />
       </div>
 
@@ -476,8 +476,9 @@ export default function TelegramOpsPage() {
           </Card>
           <p className="text-xs text-ink-warm-400">
             Cost per channel is measured from this account&apos;s own runs, not estimated — so a
-            fan-out over 147 channels can be priced in requests before it fires. Empty until
-            the first run lands: the ledger starts today and nothing is backfilled.
+            fan-out over 147 channels can be priced in requests before it fires. Still empty:
+            the Telegram jobs count their requests but do not report them here yet, so an empty
+            table does not mean the accounts are idle.
           </p>
 
           {accounts.map(a => (
@@ -488,7 +489,7 @@ export default function TelegramOpsPage() {
                     <KeyRound className="h-4 w-4 text-brand" />
                     <span className="font-semibold">{a.role}</span>
                     <StatusBadge tone={a.status === 'fresh' ? 'success' : a.status === 'stale' ? 'danger' : 'neutral'} size="sm">
-                      {a.status === 'fresh' ? 'Working' : a.status === 'stale' ? 'Not producing' : 'Never used'}
+                      {a.status === 'fresh' ? 'Working' : a.status === 'stale' ? 'Not producing' : a.status === 'idle' ? 'Idle (on demand)' : 'Never used'}
                     </StatusBadge>
                   </div>
                   <p className="text-sm text-ink-warm-600 mt-1.5 max-w-xl">{a.purpose}</p>

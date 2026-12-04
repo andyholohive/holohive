@@ -14,10 +14,15 @@ export const maxDuration = 60;
  * to the chat configured in /admin/telegram-comm
  * (app_settings.lineup_reminder_chat_id + _thread_id):
  *
- *   • Friday 12:00 UTC  — NEXT week's lineup not yet proposed
- *   • Monday 12:00 UTC  — THIS week's lineup not yet approved (confirmed)
- *   • Thursday 12:00 UTC — THIS week's confirmed lineup has slots not
- *     yet posted (slots flip via lib/lineupSlotSync when content lands)
+ *   • Thursday 12:00 UTC — reminder: NEXT week's lineup not yet proposed
+ *   • Friday 12:00 UTC   — deadline day (cutoff Friday 23:59 KST): NEXT
+ *     week's lineup not yet proposed
+ *   • Monday 12:00 UTC   — only if THIS week's lineup is still pending
+ *
+ * [2026-12-04, Week View spec v19 §9/§11] Re-timed with the cutoff's move
+ * from the week's Tuesday to the Friday before. Thursday used to check
+ * "this week not fully posted"; that warning now belongs to the midweek
+ * "no posts yet" flag in the Needs Attention post.
  *
  * Which check runs is derived from the UTC day-of-week, so vercel.json
  * registers this path three times (Fri/Mon/Thu at 12:00). Campaigns in
@@ -68,7 +73,7 @@ export async function GET(request: Request) {
     const now = new Date();
     // Which check today? Non-scheduled days (manual invocation) no-op.
     const dow = now.getUTCDay(); // 1=Mon, 4=Thu, 5=Fri
-    const check = dow === 5 ? 'proposal' : dow === 1 ? 'approval' : dow === 4 ? 'posted' : null;
+    const check = dow === 5 ? 'proposal' : dow === 1 ? 'approval' : dow === 4 ? 'reminder' : null;
     if (!check) {
       await logRun('completed', `No check scheduled for UTC day ${dow}; no-op.`);
       return NextResponse.json({ ok: true, skipped: true, reason: `No check for UTC day ${dow}.` });
@@ -162,11 +167,12 @@ export async function GET(request: Request) {
         ? 'tmpl_lineup_reminder_monday' as const
         : 'tmpl_lineup_reminder_thursday' as const;
     const header = renderTemplate(await getTemplate(supabase, templateKey), {
-      week: check === 'proposal' ? nextMonday : thisMonday,
+      week: check === 'approval' ? thisMonday : nextMonday,
     });
 
-    if (check === 'proposal') {
-      // Friday: next week's lineup should at least be proposed by now.
+    if (check === 'proposal' || check === 'reminder') {
+      // Thursday (reminder) and Friday (deadline day): next week's lineup
+      // should be proposed before the Friday 23:59 KST cutoff.
       for (const c of inScope) {
         const next = (lineupsByCampaign.get(c.id) ?? []).find(l => l.week_of === nextMonday);
         if (!next || next.status === 'draft') {
@@ -180,25 +186,6 @@ export async function GET(request: Request) {
         if (!cur || cur.status === 'draft' || cur.status === 'proposed') {
           const state = !cur ? 'no lineup' : cur.status === 'draft' ? 'still draft' : 'awaiting approval';
           offenders.push(`  • ${escapeHtml(c.name)} (${state})`);
-        }
-      }
-    } else {
-      // Thursday: this week's confirmed lineup should be fully posted.
-      for (const c of inScope) {
-        const cur = (lineupsByCampaign.get(c.id) ?? []).find(
-          l => l.week_of === thisMonday && (l.status === 'confirmed' || l.status === 'completed'),
-        );
-        if (!cur) continue; // Monday check already covered un-approved lineups
-        const { data: pendingSlots } = await (supabase as any)
-          .from('lineup_slots')
-          .select('id, status, kol:master_kols(name), angle:lineup_angles!inner(lineup_id)')
-          .eq('angle.lineup_id', cur.id)
-          .neq('status', 'posted');
-        const pending = ((pendingSlots as any[]) ?? []);
-        if (pending.length > 0) {
-          const names = pending.map(s => s.kol?.name).filter(Boolean).slice(0, 8).join(', ');
-          // KOL names on their own line under the client for readability.
-          offenders.push(`  • ${escapeHtml(c.name)} — ${pending.length} not posted${names ? `\n${escapeHtml(names)}` : ''}`);
         }
       }
     }

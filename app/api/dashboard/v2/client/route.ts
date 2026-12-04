@@ -32,6 +32,9 @@ import { adminSupabase, getStandardClients, getAdHocClients, renewalToneFor, ove
 import { getCampaignWeek } from '@/lib/campaignWeekHelpers';
 import { getDashboardConfig } from '@/lib/dashboard/config';
 import { getThisWeekKolDelivery } from '@/lib/clientDeliveryService';
+import { requireRole } from '@/lib/requireSuperAdmin';
+import { isInternalVisitor } from '@/lib/portalVisitorFilter';
+import { kstIsoDate } from '@/lib/dateFormat';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +51,12 @@ function startOfWeekUtc(): Date {
 }
 
 export async function GET(request: Request) {
+  // [2026-12-04, spec v19 §11] These routes had no role check, only the
+  // session middleware: a guest or a pending sign-up could read team,
+  // client and pipeline data directly. Leadership-only access is Phase 3.
+  const guard = await requireRole(request, ['member', 'admin', 'super_admin']);
+  if (!guard.ok) return guard.response;
+
   // ?fresh=1 bypasses the 60s in-memory cache. Used by the Client
   // Context modal close handler so a freshly-saved call note shows up
   // immediately instead of after the next TTL window.
@@ -285,9 +294,15 @@ export async function GET(request: Request) {
     const docOpens = (docOpensRes.data ?? []) as Array<{ client_id: string; session_id: string | null; viewer_email: string | null }>;
     const docOpenSessions = new Set<string>();
     let extDocOpensTotal = 0;
+    // Team accounts and test logins are previews, not client engagement
+    // [spec v19 §11] — same rule as portal visits. One lookup per email.
+    const internalByEmail = new Map<string, boolean>();
+    for (const e of Array.from(new Set(docOpens.map(o => (o.viewer_email || '').toLowerCase()).filter(Boolean)))) {
+      internalByEmail.set(e, await isInternalVisitor(sb as any, e));
+    }
     for (const o of docOpens) {
       const email = (o.viewer_email || '').toLowerCase();
-      if (!email || email.endsWith('@holohive.io')) continue; // team preview — skip
+      if (!email || internalByEmail.get(email)) continue; // team preview / test login — skip
       const key = `${o.client_id}::${o.session_id ?? email}`;
       if (docOpenSessions.has(key)) continue;
       docOpenSessions.add(key);
@@ -296,14 +311,31 @@ export async function GET(request: Request) {
     }
 
     // [2026-06-11] Output Signals row — spec § 4.1.
-    // Activations live: count of standard clients with non-empty
-    // activations[] array. Subtitle lists the names. The array column
-    // already exists per dashboard_v2_clients_lifecycle_columns
-    // migration; ops populates it from /clients UI.
+    // Activations live. [2026-12-04, spec v19 §11] This read only the
+    // hand-filled clients.activations[] array — which nothing in the UI
+    // writes and getStandardClients didn't even select — so it was always 0.
+    // Now: activations synced from the microsites (activation_snapshots)
+    // that are live today (Korea date), for campaigns of active standard
+    // clients, plus any names still typed into clients.activations[].
+    const todayKst = kstIsoDate();
+    const standardIds = standardClients.map(c => c.id);
+    const { data: liveSnaps } = standardIds.length
+      ? await (sb as any)
+          .from('activation_snapshots')
+          .select('activation_name, status, start_date, end_date, campaigns!inner(client_id)')
+          .in('campaigns.client_id', standardIds)
+      : { data: [] };
     const activationNames: string[] = [];
+    for (const a of (liveSnaps ?? []) as any[]) {
+      const started = !a.start_date || a.start_date <= todayKst;
+      const notEnded = !a.end_date || a.end_date >= todayKst;
+      if (a.status === 'live' && started && notEnded && activeStandardIdSet.has(a.campaigns?.client_id)) {
+        activationNames.push(a.activation_name);
+      }
+    }
     for (const c of standardClients) {
       const acts = (c as any).activations as string[] | null | undefined;
-      if (Array.isArray(acts) && acts.length > 0) activationNames.push(...acts);
+      if (Array.isArray(acts)) for (const n of acts) if (n && !activationNames.includes(n)) activationNames.push(n);
     }
     // [2026-07-06] Only campaigns of ACTIVE-bucket clients count toward the
     // "Active Campaigns" KPI — a Paused client's campaign shouldn't inflate

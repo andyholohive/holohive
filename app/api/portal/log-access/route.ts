@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { createHash } from 'node:crypto';
 import { fireActionBoardRule, isInternalEmail } from '@/lib/actionBoardService';
+import { isInternalVisitor } from '@/lib/portalVisitorFilter';
 
 export const dynamic = 'force-dynamic';
 
@@ -128,7 +129,8 @@ export async function POST(request: Request) {
   // fails the request (the access-log row above already landed).
   try {
     const normalizedEmail = String(email).toLowerCase().trim();
-    const isExternal = !normalizedEmail.endsWith('@holohive.io');
+    // Team accounts and test logins are not client visits [spec v19 §11].
+    const isExternal = !(await isInternalVisitor(supabase as any, normalizedEmail));
     const visitorHash = createHash('sha256').update(normalizedEmail).digest('hex');
     const pagePath = source === 'campaign' && campaignId
       ? `/public/campaigns/${campaignId}`

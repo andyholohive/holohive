@@ -14,6 +14,7 @@
  * Client-side import via `LineupManagerService` from this file.
  */
 
+import { formatDateTimeKst } from '@/lib/dateFormat';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addWeeks, canStartLineup, lineupWeekEnded } from './lineupDeadline';
 import { renderTemplate } from './messageTemplates';
@@ -349,7 +350,7 @@ export class LineupManagerService {
       .maybeSingle();
     if (existing) return existing as CampaignLineup;
 
-    // Tuesday deadline: no new lineups for a week past its Tuesday (KST),
+    // Setup deadline: no new lineups for a week past its cutoff (the Friday before, KST),
     // and none for weeks that have ended. The DB trigger enforces the same.
     const allowed = canStartLineup(weekOf, weekNumber);
     if (!allowed.ok) throw new Error(allowed.reason);
@@ -409,12 +410,23 @@ export class LineupManagerService {
       .select('angle_name')
       .eq('id', angleId)
       .single();
+    // The slots go with the angle (FK cascade) but used to leave no
+    // kol_removed entry, so the Changes chips said "No swaps" after a whole
+    // angle of creators was dropped [spec v19 §11, 2026-12-04]. Read the
+    // creators first and log each removal.
+    const { data: slotRows } = await (this.supabase as any)
+      .from('lineup_slots')
+      .select('kol_id, kol:master_kols(name)')
+      .eq('angle_id', angleId);
     const { error } = await (this.supabase as any)
       .from('lineup_angles')
       .delete()
       .eq('id', angleId);
     if (error) throw error;
     await this.logActivity(lineupId, 'angle_removed', actorId, angle?.angle_name || null);
+    for (const r of ((slotRows || []) as any[])) {
+      await this.logActivity(lineupId, 'kol_removed', actorId, r.kol?.name || r.kol_id);
+    }
   }
 
   /**
@@ -697,14 +709,14 @@ export class LineupManagerService {
     if (!source) throw new Error('Source lineup not found.');
 
     // Target: the next week still open for a new lineup. A week past its
-    // Tuesday deadline is skipped rather than filled after the fact — that
+    // setup deadline is skipped rather than filled after the fact — that
     // is how Umia got a lineup for a week that had already ended.
     let offset = 1;
     while (!canStartLineup(addWeeks(source.week_of, offset), source.week_number + offset).ok) offset++;
     const nextWeekNumber = source.week_number + offset;
     const nextWeekOf = addWeeks(source.week_of, offset);
     const skipped = offset > 1
-      ? ` Skipped Week${offset > 2 ? 's' : ''} ${Array.from({ length: offset - 1 }, (_, i) => source.week_number + 1 + i).join(', ')}, past the Tuesday deadline.`
+      ? ` Skipped Week${offset > 2 ? 's' : ''} ${Array.from({ length: offset - 1 }, (_, i) => source.week_number + 1 + i).join(', ')}, past their setup deadline.`
       : '';
 
     // Refuse if that week already has content (don't silently
@@ -997,7 +1009,8 @@ export class LineupManagerService {
    * just someone building a draft, and nobody needs a diff of that.
    *
    * A KOL removed and re-added after the proposal nets out and is listed on
-   * neither side — last event per name decides, so the two cancel.
+   * neither side, and so does a KOL moved between angles (see the net count
+   * below).
    */
   async getRosterChanges(lineupId: string): Promise<{
     out: Array<{ name: string; ts: string; actor: string | null }>;
@@ -1050,17 +1063,39 @@ export class LineupManagerService {
       .order('ts', { ascending: true });
     if (error) throw error;
 
-    const last = new Map<string, { action: string; ts: string; actor: string | null }>();
+    // [2026-12-04, spec v19 §11] Net effect per name, checked against the
+    // roster as it stands — not "last event wins". Moving a creator between
+    // angles is add (new angle) then remove (old angle): the last event said
+    // "removed" although they never left the lineup. Counting adds against
+    // removes nets a move to zero, and the current roster settles the rest:
+    // in = net added AND on the lineup now; out = net removed AND not on it.
+    const net = new Map<string, { n: number; ts: string; actor: string | null }>();
     for (const r of ((data || []) as any[])) {
       const name = (r.details || '').trim();
       if (!name) continue;
-      last.set(name, { action: r.action, ts: r.ts, actor: r.actor_user?.name ?? null });
+      const cur = net.get(name) || { n: 0, ts: r.ts, actor: null };
+      cur.n += r.action === 'kol_added' ? 1 : -1;
+      cur.ts = r.ts;
+      cur.actor = r.actor_user?.name ?? null;
+      net.set(name, cur);
+    }
+
+    const full = await this.getLineupFull(lineupId);
+    const currentIds = (full?.angles ?? []).flatMap(a => a.slots.map(sl => sl.kol_id));
+    const { data: currentKols } = currentIds.length
+      ? await (this.supabase as any).from('master_kols').select('id, name').in('id', currentIds)
+      : { data: [] };
+    const onLineup = new Set<string>();
+    for (const k of ((currentKols || []) as Array<{ id: string; name: string }>)) {
+      onLineup.add(k.id);
+      if (k.name) onLineup.add(k.name.trim());
     }
 
     const out: Array<{ name: string; ts: string; actor: string | null }> = [];
     const in_: Array<{ name: string; ts: string; actor: string | null }> = [];
-    for (const [name, e] of last) {
-      (e.action === 'kol_removed' ? out : in_).push({ name, ts: e.ts, actor: e.actor });
+    for (const [name, e] of net) {
+      if (e.n > 0 && onLineup.has(name)) in_.push({ name, ts: e.ts, actor: e.actor });
+      else if (e.n < 0 && !onLineup.has(name)) out.push({ name, ts: e.ts, actor: e.actor });
     }
     const byTs = (a: { ts: string }, b: { ts: string }) => (a.ts < b.ts ? 1 : -1);
     return { out: out.sort(byTs), in_: in_.sort(byTs) };
@@ -1094,8 +1129,7 @@ export class LineupManagerService {
    * The API route that calls confirm() should call this and dispatch
    * the result via the bot's existing send-message infrastructure.
    *
-   * Uses Markdown links — the simplest "embed @handle as a clickable
-   * link" interpretation of the spec § 7.2 "(@handle embed)" line.
+   * Emits HTML (parse_mode 'HTML'); names link to the creator's profile.
    * Awaiting Jdot's clarification (open question #6) on whether
    * Telegram MessageEntity mentions are preferred.
    */
@@ -1111,21 +1145,26 @@ export class LineupManagerService {
     const full = await this.getLineupFull(lineupId);
     if (!full) throw new Error('Lineup not found for group post.');
 
+    // [2026-12-04, spec v19 §11] HTML, not Markdown: a creator or campaign
+    // name containing _ or * broke Telegram's Markdown parse and the whole
+    // post was rejected silently. Names are escaped; a custom header template
+    // (written in Markdown) keeps its *bold* by converting it after escaping.
     const lines: string[] = [];
     lines.push(headerTemplate
       ? renderTemplate(headerTemplate, {
-          campaign: campaignName,
+          campaign: escapeHtml(campaignName),
           week: String(full.week_number),
-          by: confirmedByName,
-        })
-      : `*${campaignName}* Week ${full.week_number} Lineup Confirmed`);
+          by: escapeHtml(confirmedByName),
+        }).replace(/\*([^*\n]+)\*/g, '<b>$1</b>')
+      : `<b>${escapeHtml(campaignName)}</b> Week ${full.week_number} Lineup Confirmed`);
     lines.push('');
-    const roster = await this.formatLineupRoster(lineupId, 'Markdown');
+    const roster = await this.formatLineupRoster(lineupId, 'HTML');
     if (roster) {
       lines.push(roster);
       lines.push('');
     }
-    lines.push(`Confirmed by ${confirmedByName} | ${new Date(full.confirmed_at || Date.now()).toLocaleString()}`);
+    // KST, not the server's UTC: the post was printing nine hours off HHP [spec v19 §11].
+    lines.push(`Confirmed by ${escapeHtml(confirmedByName)} | ${formatDateTimeKst(full.confirmed_at || new Date())}`);
     return lines.join('\n');
   }
 

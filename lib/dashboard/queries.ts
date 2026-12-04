@@ -57,7 +57,7 @@ export async function getStandardClients(
 ): Promise<StandardClient[]> {
   const { data, error } = await (sb as any)
     .from('clients')
-    .select('id, name, slug, engagement_status, is_whitelisted, logo_url')
+    .select('id, name, slug, engagement_status, is_whitelisted, logo_url, activations')
     .eq('is_active', true)
     .eq('is_ad_hoc', false)
     .is('archived_at', null)
