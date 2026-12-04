@@ -31,6 +31,11 @@ export interface DocumentRow {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Stamped by trigger when shared turns on, cleared when off [2026-12-04]. */
+  shared_at?: string | null;
+  shared_by?: string | null;
+  /** Monday of the week a weekly report covers; null if not a weekly report. */
+  report_week?: string | null;
 }
 
 export interface DocumentVersionRow {
@@ -129,6 +134,8 @@ export class DocumentPortalService {
     doc_type?: string;
     shared?: boolean;
     created_by?: string | null;
+    /** Monday (YYYY-MM-DD) of the week a weekly report covers [spec v19, Report station]. */
+    report_week?: string | null;
   }): Promise<DocumentRow> {
     const { data, error } = await (this.supabase as any)
       .from('documents')
@@ -140,6 +147,7 @@ export class DocumentPortalService {
         doc_type: input.doc_type ?? 'client delivery',
         shared: input.shared ?? false,
         created_by: input.created_by ?? null,
+        report_week: input.report_week ?? null,
       })
       .select('*')
       .single();

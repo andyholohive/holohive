@@ -84,6 +84,30 @@ function fmtFocused(ms: number): string {
   return s % 60 ? `${m}m ${s % 60}s` : `${m}m`;
 }
 
+
+// ─── Weekly report week [2026-12-04, Week View spec v19 Report station] ───
+// Weeks run Monday to Sunday, Korea time. A weekly report is uploaded early in
+// the following week, so "last week" is the usual choice and the default
+// suggestion when the title looks like a report.
+function kstMondayIso(offsetWeeks = 0): string {
+  const kstNow = new Date(Date.now() + 9 * 3_600_000);
+  const dow = kstNow.getUTCDay(); // 0 = Sunday
+  const monday = new Date(Date.UTC(kstNow.getUTCFullYear(), kstNow.getUTCMonth(), kstNow.getUTCDate() - (dow === 0 ? 6 : dow - 1) + offsetWeeks * 7));
+  return monday.toISOString().slice(0, 10);
+}
+function reportWeekOptions(): Array<{ value: string; label: string }> {
+  return [
+    { value: kstMondayIso(-1), label: `Last week (week of ${formatDate(kstMondayIso(-1))})` },
+    { value: kstMondayIso(0), label: `This week (week of ${formatDate(kstMondayIso(0))})` },
+    { value: kstMondayIso(-2), label: `Week of ${formatDate(kstMondayIso(-2))}` },
+    { value: kstMondayIso(-3), label: `Week of ${formatDate(kstMondayIso(-3))}` },
+  ];
+}
+function suggestReportWeek(f: { reportWeek: string; reportWeekTouched: boolean }, title: string): string {
+  if (f.reportWeekTouched) return f.reportWeek;
+  return /\b(week|weekly|report)\b/i.test(title) ? kstMondayIso(-1) : '';
+}
+
 export default function ActiveClientsDocuments() {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -94,7 +118,7 @@ export default function ActiveClientsDocuments() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [form, setForm] = useState({ client_id: '', title: '', shared: true, download: false, file: null as File | null });
+  const [form, setForm] = useState({ client_id: '', title: '', shared: true, download: false, file: null as File | null, reportWeek: '', reportWeekTouched: false });
 
   // Rename [Bolt 2026-09-15]. The title is what the client sees in the portal,
   // so it needs to be fixable after upload — not write-once.
@@ -199,6 +223,7 @@ export default function ActiveClientsDocuments() {
           title: form.title.trim(),
           shared: form.shared,
           created_by: user?.id ?? null,
+          report_week: form.reportWeek || null,
         });
         createdDocId = doc.id;
         await service.addVersion(doc.id, { storage_ref: path, page_count: pageCount, uploaded_by: user?.id ?? null });
@@ -214,7 +239,7 @@ export default function ActiveClientsDocuments() {
 
       toast({ title: 'Document uploaded', description: form.title.trim() });
       setOpen(false);
-      setForm({ client_id: '', title: '', shared: true, download: false, file: null });
+      setForm({ client_id: '', title: '', shared: true, download: false, file: null, reportWeek: '', reportWeekTouched: false });
       await load();
     } catch (e) {
       toast({ title: 'Upload failed', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
@@ -547,7 +572,7 @@ export default function ActiveClientsDocuments() {
             </div>
             <div>
               <Label htmlFor="doc-title">Title <RequiredAsterisk /></Label>
-              <Input id="doc-title" value={form.title} onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Week 3 Report" className="h-9 focus-brand" />
+              <Input id="doc-title" value={form.title} onChange={(e) => { const title = e.target.value; setForm(f => ({ ...f, title, reportWeek: suggestReportWeek(f, title) })); }} placeholder="e.g. Week 3 Report" className="h-9 focus-brand" />
             </div>
             <div>
               <Label htmlFor="doc-file">PDF <RequiredAsterisk /></Label>
@@ -562,13 +587,12 @@ export default function ActiveClientsDocuments() {
                 accept="application/pdf"
                 onChange={(e) => {
                   const file = e.target.files?.[0] ?? null;
-                  setForm(f => ({
-                    ...f,
-                    file,
-                    title: f.title.trim() === '' && file
+                  setForm(f => {
+                    const title = f.title.trim() === '' && file
                       ? file.name.replace(/\.[^.]+$/, '')
-                      : f.title,
-                  }));
+                      : f.title;
+                    return { ...f, file, title, reportWeek: suggestReportWeek(f, title) };
+                  });
                 }}
                 // The Input base sets py-2, which on a h-9 override pushes the
                 // native "Choose File" button off the vertical centre — it sits
@@ -576,6 +600,20 @@ export default function ActiveClientsDocuments() {
                 // items-center + py-0 centres it.
                 className="h-9 focus-brand items-center py-0 cursor-pointer file:mr-3 file:cursor-pointer"
               />
+            </div>
+            <div>
+              <Label>Weekly report for</Label>
+              <Select
+                value={form.reportWeek || 'none'}
+                onValueChange={(v) => setForm(f => ({ ...f, reportWeek: v === 'none' ? '' : v, reportWeekTouched: true }))}
+              >
+                <SelectTrigger className="h-9 focus-brand"><SelectValue /></SelectTrigger>
+                <SelectContent className="!bg-white">
+                  <SelectItem value="none">Not a weekly report</SelectItem>
+                  {reportWeekOptions().map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-ink-warm-500 mt-1">Marks this as that week&apos;s client report, which is what the weekly Report step checks.</p>
             </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="doc-share" className="cursor-pointer">Share with the client</Label>

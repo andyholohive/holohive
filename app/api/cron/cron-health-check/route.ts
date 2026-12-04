@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOperatorDm } from '@/lib/telegramDm';
 import { escapeHtml } from '@/lib/telegramHtml';
+import { TelegramService } from '@/lib/telegramService';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -348,6 +349,26 @@ export async function GET(request: Request) {
 
     // [2026-09-11, Andy] Operator DM, not the terminal chat — see lib/telegramDm.
     const sent = suppressed ? false : await sendOperatorDm(message, 'HTML');
+
+    // [2026-12-04, Week View spec v19 §11] Also post to the HH Bot Feed's Bot
+    // Health topic when one is set on /admin/telegram-comm, so the team sees
+    // the same findings. The topic had been silent since its test line because
+    // nothing posted there. Best-effort; the DM above is unaffected.
+    if (!suppressed) {
+      try {
+        const [hc, ht] = await Promise.all([
+          (supabase as any).from('app_settings').select('value').eq('key', 'bot_health_chat_id').maybeSingle(),
+          (supabase as any).from('app_settings').select('value').eq('key', 'bot_health_thread_id').maybeSingle(),
+        ]);
+        const healthChat = (hc.data as any)?.value as string | undefined;
+        const healthThread = (ht.data as any)?.value as string | undefined;
+        if (healthChat) {
+          await TelegramService.sendToChat(healthChat, message, 'HTML', healthThread ? parseInt(healthThread, 10) : undefined);
+        }
+      } catch (e) {
+        console.error('[cron-health-check] Bot Health topic post failed:', e);
+      }
+    }
 
     // agent_runs log — the watcher watches itself.
     try {

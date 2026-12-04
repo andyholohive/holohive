@@ -593,6 +593,9 @@ export default function LineupSettingsPage() {
 
       {/* ─── Action Board sweep section [2026-07-28] ─── */}
       <ActionBoardCronSection />
+
+      {/* ─── Bot Health section [2026-12-04] ─── */}
+      <BotHealthChannelSection />
     </div>
   );
 }
@@ -2554,10 +2557,10 @@ function ApproverAddButton({
 /**
  * LineupReminderChannelSection — destination for the weekly lineup
  * deadline reminder pings (per Andy 2026-07-06):
- *   Friday 12:00 UTC  — next week's lineup not yet proposed
- *   Monday 12:00 UTC  — this week's lineup not yet approved
- *   Thursday 12:00 UTC — this week's lineup not fully posted
- * Fired by /api/cron/lineup-deadlines. Writes to
+ *   Thursday 12:00 UTC — reminder: next week's lineup not yet proposed
+ *   Friday 12:00 UTC   — deadline (Fri 23:59 KST): next week's not proposed
+ *   Monday 12:00 UTC   — this week's lineup still pending
+ * (re-timed 2026-12-04, Week View spec v19). Fired by /api/cron/lineup-deadlines. Writes to
  * app_settings.lineup_reminder_chat_id + lineup_reminder_chat_thread_id.
  * When unset the cron skips silently — no pings anywhere.
  */
@@ -2638,7 +2641,7 @@ function LineupReminderChannelSection() {
       toast({
         title: chatId ? 'Reminder destination saved' : 'Reminders disabled',
         description: chatId
-          ? 'Friday / Monday / Thursday lineup deadline pings will post here.'
+          ? 'Thursday / Friday / Monday lineup deadline pings will post here.'
           : 'No chat set — the deadline cron will skip silently.',
       });
     } catch (err: any) {
@@ -2662,10 +2665,10 @@ function LineupReminderChannelSection() {
       )}
     >
       <WhenItSends>
-        On a schedule — <code className="bg-cream-100 px-1 rounded text-[10px]">Fri 12:00 UTC</code> if next
-        week&apos;s lineup isn&apos;t proposed, <code className="bg-cream-100 px-1 rounded text-[10px]">Mon 12:00 UTC</code> if
-        this week&apos;s isn&apos;t approved, <code className="bg-cream-100 px-1 rounded text-[10px]">Thu 12:00 UTC</code> if
-        this week&apos;s isn&apos;t fully posted. Quiet when all clear.
+        On a schedule — <code className="bg-cream-100 px-1 rounded text-[10px]">Thu 12:00 UTC</code> reminder and{' '}
+        <code className="bg-cream-100 px-1 rounded text-[10px]">Fri 12:00 UTC</code> deadline if next week&apos;s lineup
+        isn&apos;t proposed (cutoff Friday 23:59 KST), <code className="bg-cream-100 px-1 rounded text-[10px]">Mon 12:00 UTC</code> if
+        this week&apos;s is still pending. Quiet when all clear.
       </WhenItSends>
       <Card className="border-cream-200">
         <CardContent className="p-4 space-y-4">
@@ -2695,9 +2698,109 @@ function LineupReminderChannelSection() {
       </Card>
       <Card className="border-cream-200">
         <CardContent className="p-4 space-y-5">
-          <MessageTemplateEditor settingKey="tmpl_lineup_reminder_friday" label="Friday ping (proposal deadline)" />
-          <MessageTemplateEditor settingKey="tmpl_lineup_reminder_monday" label="Monday ping (approval deadline)" />
-          <MessageTemplateEditor settingKey="tmpl_lineup_reminder_thursday" label="Thursday ping (posting deadline)" />
+          <MessageTemplateEditor settingKey="tmpl_lineup_reminder_thursday" label="Thursday ping (reminder for next week)" />
+          <MessageTemplateEditor settingKey="tmpl_lineup_reminder_friday" label="Friday ping (deadline tonight)" />
+          <MessageTemplateEditor settingKey="tmpl_lineup_reminder_monday" label="Monday ping (still pending)" />
+        </CardContent>
+      </Card>
+    </CollapsibleSection>
+  );
+}
+
+/**
+ * BotHealthChannelSection [2026-12-04, Week View spec v19 §11] — where the
+ * daily cron health sweep posts its findings (failed crons, runaway crons,
+ * stale data feeds). The HH Bot Feed has a Bot Health topic that had been
+ * silent since its test line because nothing posted there. The sweep still
+ * DMs the operator as before (Andy 2026-09-11); this adds the topic so the
+ * team sees the same report. Writes app_settings.bot_health_chat_id +
+ * bot_health_thread_id. Empty = DM only.
+ */
+function BotHealthChannelSection() {
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ chatId: string; threadId: string }>({ chatId: '', threadId: '' });
+  const [chatId, setChatId] = useState('');
+  const [threadId, setThreadId] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      setLoading(true);
+      try {
+        const [c, t] = await Promise.all([
+          (supabase as any).from('app_settings').select('value').eq('key', 'bot_health_chat_id').maybeSingle(),
+          (supabase as any).from('app_settings').select('value').eq('key', 'bot_health_thread_id').maybeSingle(),
+        ]);
+        const cv = (c.data as any)?.value ?? '';
+        const tv = (t.data as any)?.value ?? '';
+        setSaved({ chatId: cv, threadId: tv });
+        setChatId(cv);
+        setThreadId(tv);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const isDirty = chatId !== saved.chatId || threadId !== saved.threadId;
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      await (supabase as any).from('app_settings').upsert({ key: 'bot_health_chat_id', value: chatId || null }, { onConflict: 'key' });
+      await (supabase as any).from('app_settings').upsert({ key: 'bot_health_thread_id', value: threadId || null }, { onConflict: 'key' });
+      setSaved({ chatId, threadId });
+      toast({
+        title: chatId ? 'Bot Health destination saved' : 'Bot Health topic off',
+        description: chatId ? 'The daily health sweep will post here as well as by DM.' : 'Health findings go by DM only.',
+      });
+    } catch (err: any) {
+      toast({ title: 'Save failed', description: err?.message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <CollapsibleSection
+      icon={Activity}
+      title="Bot Health"
+      badge={!loading
+        ? (saved.chatId
+            ? <StatusBadge tone="success" size="sm"><span className="inline-flex items-center gap-1"><Check className="h-2.5 w-2.5" />Set</span></StatusBadge>
+            : <StatusBadge tone="neutral" size="sm">DM only</StatusBadge>)
+        : null}
+      subtitle={(<>Failed crons, runaway crons and data feeds that stopped. Posted by the daily health sweep; the operator DM continues either way.</>)}
+    >
+      <WhenItSends>
+        Daily at <code className="bg-cream-100 px-1 rounded text-[10px]">08:00 UTC</code>, only when something is wrong.
+        The same finding is not repeated within 12 hours.
+      </WhenItSends>
+      <Card className="border-cream-200">
+        <CardContent className="p-4 space-y-4">
+          {loading ? (
+            <Skeleton className="h-10 w-full" />
+          ) : (
+            <>
+              <ChatThreadPicker
+                chatId={chatId}
+                threadId={threadId}
+                onChange={({ chatId: nextChat, threadId: nextThread }) => {
+                  setChatId(nextChat);
+                  setThreadId(nextThread);
+                }}
+                label="Bot Health destination"
+                disabled={saving}
+              />
+              <div className="flex items-center justify-end gap-2">
+                <Button variant="brand" size="sm" onClick={handleSave} disabled={saving || !isDirty}>
+                  <Save className="h-3.5 w-3.5 mr-1.5" />
+                  {saving ? 'Saving…' : 'Save'}
+                </Button>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </CollapsibleSection>
