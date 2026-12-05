@@ -15,6 +15,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { kstIsoDate } from '@/lib/dateFormat';
 
 export const TG_URL_REGEX = /t\.me\/([A-Za-z0-9_]+)\/(\d+)/i;
 const FETCH_TIMEOUT_MS = 8000;
@@ -84,6 +85,24 @@ export async function fetchTelegramMetrics(url: string): Promise<{ views: number
   }
 }
 
+/**
+ * The day a Telegram post went live, by Telegram's own timestamp, in KST
+ * (YYYY-MM-DD). Null when the link isn't a public Telegram post or the embed
+ * carries no time.
+ *
+ * [T-1723, Jdot/Andy 2026-12-05] A post was dated by the day it was submitted,
+ * so a Sunday post submitted on Monday landed in the new week: the old slot
+ * closed as missed and the payout carried the wrong week (~7 cases since
+ * 10/19). Mincho on Venice and Umia and 팡팡 on Jumper were all Sunday posts by
+ * Telegram's own clock. Dating by that clock fixes it with no cutoff rule, and
+ * a post really made on Monday stays in the new week.
+ */
+export async function telegramPostedDateKst(link: string | null | undefined): Promise<string | null> {
+  if (!isTelegramPostUrl(link)) return null;
+  const m = await fetchTelegramMetrics(link as string);
+  return m?.postedAt ? kstIsoDate(m.postedAt) : null;
+}
+
 /** Views settle over the first two days; before that a reading is noise (team rule, 2026-05-27). */
 export const METRICS_MIN_AGE_HOURS = 48;
 
@@ -122,10 +141,10 @@ export async function applyTelegramMetrics(db: SupabaseClient, contentId: string
   if (!m || (m.views === null && m.reactions === null && !m.postedAt)) return { ok: false, reason: 'no_metrics', ...none };
 
   const updated: ApplyResult['updated'] = {};
-  // Post date, only when nobody has set one. UTC day, matching what /submit
-  // stores (content_items.posted_at), so the same post never lands on two
+  // Post date, only when nobody has set one. KST day, matching what /submit
+  // and the bot approval store [T-1723], so the same post never lands on two
   // different days depending on who logged it.
-  if (!row.activation_date && m.postedAt) updated.activation_date = m.postedAt.slice(0, 10);
+  if (!row.activation_date && m.postedAt) updated.activation_date = kstIsoDate(m.postedAt);
 
   const minAge = opts.minAgeHours ?? METRICS_MIN_AGE_HOURS;
   // With requirePostTime, a post whose embed carried no time is treated as

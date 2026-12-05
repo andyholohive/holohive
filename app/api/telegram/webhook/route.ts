@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { formatDate, formatDateTime } from '@/lib/dateFormat';
+import { formatDate, formatDateTime, kstIsoDate } from '@/lib/dateFormat';
 import { extractAddressCandidate, hasValidChecksumIfMixed, isValidEvmAddress, toChecksumAddress } from '@/lib/walletAddress';
 import { createApprovedContentsRow } from '@/lib/contentSubmissionApproval';
 import { complimentaryContentIds } from '@/lib/lineupSlotSync';
+import { telegramPostedDateKst } from '@/lib/telegramPostMetrics';
 import { ensureKolDeliverable } from '@/lib/kolDeliverableAutoAdd';
 import { triggerKolScan } from '@/lib/githubActions';
 import { getCampaignWeek } from '@/lib/campaignWeekHelpers';
@@ -2586,7 +2587,7 @@ function xPostedAtFromLink(link: string): string | null {
     // Sanity window: after the first-ever tweet (2006) and no more than a day
     // ahead of now — a garbage ID falls back to the submission-date default.
     if (ms < 1140000000000 || ms > Date.now() + 86400000) return null;
-    return new Date(ms).toISOString().slice(0, 10);
+    return kstIsoDate(new Date(ms)); // KST day, like every other post date [T-1723]
   } catch {
     return null;
   }
@@ -2920,13 +2921,16 @@ async function finalizeSubmission(opts: {
   // EVERY mirror-insert failure (including non-dup CHECK violations),
   // which also skewed the SPA live counts that read content_items.
   // Post date: X links are dated exactly from the tweet-ID Snowflake at submit
-  // time (xPostedAtFromLink); Telegram links are corrected later by the async
-  // resolver; YouTube (and anything else) keeps today's date. The SPA buckets
+  // time (xPostedAtFromLink); Telegram links by Telegram's own post timestamp
+  // [T-1723 2026-12-05 — there was no "async resolver", so they kept the
+  // submission day]; YouTube (and anything else) keeps today's date. All KST. The SPA buckets
   // this-week counts by posted_at [per Andy + Jdot 2026-07-15], so an X post
   // made in a prior week but submitted late now lands in the right week
   // without any manual tap [Andy 2026-07-16].
-  const postedAtDefault = new Date().toISOString().slice(0, 10);
-  const postedAt = xPostedAtFromLink(opts.link) ?? postedAtDefault;
+  const xDate = xPostedAtFromLink(opts.link);
+  const tgDate = xDate ? null : await telegramPostedDateKst(opts.link).catch(() => null);
+  const postedAt = xDate ?? tgDate ?? kstIsoDate();
+  const postedAtSource = xDate ? 'x_snowflake' : tgDate ? 'telegram' : 'submit_default';
   {
     const { error: mirrorErr } = await (supabaseAdmin as any)
       .from('content_items')
@@ -2937,6 +2941,7 @@ async function finalizeSubmission(opts: {
         link: opts.link,
         status: 'submitted',
         posted_at: postedAt,
+        posted_at_source: postedAtSource,
       });
     // 23505 (duplicate link) is expected + idempotent; the staging-row
     // dup path below handles user feedback. Warn on anything else.
@@ -3442,10 +3447,9 @@ async function handlePostDateCallback(cq: any) {
     return;
   }
 
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  d.setUTCDate(d.getUTCDate() - daysAgo);
-  const postedAt = d.toISOString().slice(0, 10);
+  // KST day, like every other post date [T-1723]: "Yesterday" tapped at
+  // 08:00 KST Monday is Sunday, not Saturday.
+  const postedAt = kstIsoDate(new Date(Date.now() - daysAgo * 86_400_000));
 
   const { error } = await (supabaseAdmin as any)
     .from('content_items')

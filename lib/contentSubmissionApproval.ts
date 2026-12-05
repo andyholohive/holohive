@@ -14,7 +14,7 @@
  */
 
 import { kstIsoDate } from '@/lib/dateFormat';
-import { applyTelegramMetrics } from '@/lib/telegramPostMetrics';
+import { applyTelegramMetrics, telegramPostedDateKst } from '@/lib/telegramPostMetrics';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { markLineupSlotPosted } from './lineupSlotSync';
 import { KOL_RATE_COLUMNS, resolvePaymentAmount } from './kolRate';
@@ -89,7 +89,7 @@ export async function createApprovedContentsRow(
   let activationDate = kstIsoDate();
   const { data: itemRow } = await (admin as any)
     .from('content_items')
-    .select('posted_at')
+    .select('posted_at, posted_at_source')
     .eq('campaign_id', input.campaignId)
     .eq('link', input.link)
     .neq('status', 'rejected')
@@ -97,6 +97,15 @@ export async function createApprovedContentsRow(
     .limit(1)
     .maybeSingle();
   if ((itemRow as any)?.posted_at) activationDate = (itemRow as any).posted_at;
+  // [T-1723 2026-12-05] Telegram's own timestamp beats a defaulted date, so a
+  // Sunday post submitted Monday stays in its week. A date the KOL set with the
+  // receipt's post-date buttons (source 'manual') or one already taken from
+  // Telegram/X at /submit is kept as is.
+  const source = (itemRow as any)?.posted_at_source as string | undefined;
+  if (!source || source === 'submit_default') {
+    const tgDate = await telegramPostedDateKst(input.link).catch(() => null);
+    if (tgDate) activationDate = tgDate;
+  }
 
   const { data: contentRow, error: contentErr } = await (admin as any)
     .from('contents')
