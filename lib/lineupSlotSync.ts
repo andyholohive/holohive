@@ -17,6 +17,56 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+/**
+ * [Andy 2026-12-05] A Complimentary post is not a lineup deliverable. Jumper,
+ * week of 11/30: EWL had not posted for Jumper, but a repost of his logged by
+ * hand and tagged Complimentary flipped his slot to Posted. Every slot
+ * decision here now ignores content carrying the Complimentary tag.
+ *
+ * The tag is usually applied after the row is created, so this alone cannot
+ * catch it; the DB trigger trg_content_tag_lineup_resync re-derives the slot
+ * when the tag is added or removed (fn_lineup_slot_resync, same rule).
+ */
+export async function hasDeliverableContent(
+  supabase: SupabaseClient,
+  opts: { campaignId: string; kolId: string; weekOf: string },
+): Promise<boolean> {
+  const weekEnd = new Date(opts.weekOf + 'T00:00:00Z');
+  weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
+  const { data: cks } = await (supabase as any)
+    .from('campaign_kols')
+    .select('id')
+    .eq('campaign_id', opts.campaignId)
+    .eq('master_kol_id', opts.kolId);
+  const ckIds = ((cks as any[]) ?? []).map(r => r.id);
+  if (ckIds.length === 0) return false;
+  const { data: rows } = await (supabase as any)
+    .from('contents')
+    .select('id')
+    .eq('campaign_id', opts.campaignId)
+    .in('campaign_kols_id', ckIds)
+    .gte('activation_date', opts.weekOf)
+    .lte('activation_date', weekEnd.toISOString().slice(0, 10));
+  const ids = ((rows as any[]) ?? []).map(r => r.id as string);
+  if (ids.length === 0) return false;
+  const comp = await complimentaryContentIds(supabase, ids);
+  return ids.some(id => !comp.has(id));
+}
+
+/** Which of these content ids carry the Complimentary tag. */
+export async function complimentaryContentIds(
+  supabase: SupabaseClient,
+  contentIds: string[],
+): Promise<Set<string>> {
+  if (contentIds.length === 0) return new Set();
+  const { data } = await (supabase as any)
+    .from('content_tag_assignments')
+    .select('content_id, content_tags!inner(name)')
+    .in('content_id', contentIds)
+    .eq('content_tags.name', 'Complimentary');
+  return new Set(((data as any[]) ?? []).map(r => r.content_id as string));
+}
+
 export async function markLineupSlotPosted(
   supabase: SupabaseClient,
   opts: {
@@ -82,6 +132,11 @@ export async function markLineupSlotPosted(
     // that is factually wrong. The week bucketing above already guarantees the
     // date falls inside this lineup's week, so this cannot credit a slot for a
     // post from some other week.
+    // Only a deliverable (non-Complimentary) post credits the slot.
+    if (!(await hasDeliverableContent(supabase, { campaignId: opts.campaignId, kolId, weekOf: lineup.week_of }))) {
+      return { updated: 0 };
+    }
+
     const { data: updatedRows } = await (supabase as any)
       .from('lineup_slots')
       .update({ status: 'posted' })
@@ -119,28 +174,7 @@ export async function slotStatusFromExistingContent(
   opts: { campaignId: string; kolId: string; weekOf: string },
 ): Promise<'posted' | 'pending'> {
   try {
-    const weekEnd = new Date(opts.weekOf + 'T00:00:00Z');
-    weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
-
-    // contents holds campaign_kols_id, so resolve this KOL's rows in this
-    // campaign first. A KOL can legitimately have more than one.
-    const { data: cks } = await (supabase as any)
-      .from('campaign_kols')
-      .select('id')
-      .eq('campaign_id', opts.campaignId)
-      .eq('master_kol_id', opts.kolId);
-    const ckIds = ((cks as any[]) ?? []).map(r => r.id);
-    if (ckIds.length === 0) return 'pending';
-
-    const { data: rows } = await (supabase as any)
-      .from('contents')
-      .select('id')
-      .eq('campaign_id', opts.campaignId)
-      .in('campaign_kols_id', ckIds)
-      .gte('activation_date', opts.weekOf)
-      .lte('activation_date', weekEnd.toISOString().slice(0, 10))
-      .limit(1);
-    return ((rows as any[]) ?? []).length > 0 ? 'posted' : 'pending';
+    return (await hasDeliverableContent(supabase, opts)) ? 'posted' : 'pending';
   } catch (err) {
     console.warn('[lineupSlotSync] slotStatusFromExistingContent failed:', err);
     return 'pending';

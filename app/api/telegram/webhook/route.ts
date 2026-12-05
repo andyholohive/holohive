@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { formatDate, formatDateTime } from '@/lib/dateFormat';
 import { extractAddressCandidate, hasValidChecksumIfMixed, isValidEvmAddress, toChecksumAddress } from '@/lib/walletAddress';
 import { createApprovedContentsRow } from '@/lib/contentSubmissionApproval';
+import { complimentaryContentIds } from '@/lib/lineupSlotSync';
 import { ensureKolDeliverable } from '@/lib/kolDeliverableAutoAdd';
 import { triggerKolScan } from '@/lib/githubActions';
 import { getCampaignWeek } from '@/lib/campaignWeekHelpers';
@@ -3286,9 +3287,16 @@ async function sendSubmissionProgressAlert(opts: {
       rows.map(r => (r.campaign_kols_id ? masterKolByCampaignKol.get(r.campaign_kols_id) : null) ?? r.id),
     ).size;
   };
-  const liveCount = countRows(((liveRows ?? []) as ContentRow[]).filter(onLineup));
-  const offLineupCount = countRows(((liveRows ?? []) as ContentRow[]).filter(r => !onLineup(r)));
-  const todayCount = countRows(((todayRows ?? []) as ContentRow[]).filter(onLineup));
+  // [Andy 2026-12-05] Complimentary posts are not deliverables. Jumper week of
+  // 11/30 read "2 of 3 live" with EWL's complimentary repost as the second.
+  // They leave the fraction and get their own line, like off-lineup posts.
+  const comp = await complimentaryContentIds(supabaseAdmin as any, [...new Set(allRows.map(r => r.id))]);
+  const deliverable = (r: ContentRow) => !comp.has(r.id);
+  const weekRows = (liveRows ?? []) as ContentRow[];
+  const liveCount = countRows(weekRows.filter(r => deliverable(r) && onLineup(r)));
+  const offLineupCount = countRows(weekRows.filter(r => deliverable(r) && !onLineup(r)));
+  const complimentaryCount = countRows(weekRows.filter(r => !deliverable(r)));
+  const todayCount = countRows(((todayRows ?? []) as ContentRow[]).filter(r => deliverable(r) && onLineup(r)));
 
   // Day-split rule
   const days = plannedCount >= 5 ? 3 : 2;
@@ -3310,6 +3318,9 @@ async function sendSubmissionProgressAlert(opts: {
     // nobody reads the alert as "that post didn't register".
     if (offLineupCount > 0) {
       lines.push(`<i>+${offLineupCount} live off-lineup (not counted above).</i>`);
+    }
+    if (complimentaryCount > 0) {
+      lines.push(`<i>+${complimentaryCount} complimentary (not counted above).</i>`);
     }
     lines.push(`Target: ${days}-day split, about ${dailyQuota}/day.`);
     // 100% completion ping. Naturally fires exactly once per week: at
