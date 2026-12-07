@@ -44,6 +44,7 @@ export const maxDuration = 60;
 // (24 expected, 120 = 5× threshold).
 const EXPECTED_DAILY_MAX: Record<string, number> = {
   KOREAN_EXCHANGES: 24,        // hourly
+  REPOST_DEAL_EXPIRY: 24,      // hourly — closes deals past closes_at (Repost Deal Bot §4); restored 2026-12-07
   ACTIVATION_SYNC: 24,         // hourly — activation microsite snapshot sync
   READER_POST_FLAGS: 8,        // every 3h — posted-not-submitted check (Week View Phase 1)
   MINDSHARE_SCAN: 48,          // every 30 min

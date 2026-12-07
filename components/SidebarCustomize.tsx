@@ -91,7 +91,7 @@ export const NAV_REGISTRY: NavItemDef[] = [
 
   // KOLs — KOLs + Lists (Campaigns moved to Clients).
   { href: '/kols', label: 'KOLs', icon: Crown, section: 'KOLs', pageKey: '/kols' },
-  { href: '/repost-deals', label: 'Repost Deals', icon: Repeat2, section: 'KOLs', requiredRole: 'super_admin' },
+  { href: '/repost-deals', label: 'Repost Deals', icon: Repeat2, section: 'KOLs', requiredRole: 'admin' },
   { href: '/lists', label: 'Lists', icon: List, section: 'KOLs', pageKey: '/lists' },
 
   // Sales / CRM — pipeline + relationship surfaces only.

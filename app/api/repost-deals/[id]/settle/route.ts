@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { requireSuperAdmin } from '@/lib/requireSuperAdmin';
+import { requireRole } from '@/lib/requireSuperAdmin';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
  * happened. Stamping paid_at on the accepted offers is the whole of it.
  */
 export async function POST(request: Request, { params }: { params: { id: string } }) {
-  const guard = await requireSuperAdmin(request);
+  const guard = await requireRole(request, ['admin', 'super_admin']);
   if (!guard.ok) return guard.response;
 
   const sb = createClient(

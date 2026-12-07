@@ -81,7 +81,7 @@ export default function RepostDealsPage() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setLoadError(res.status === 401 || res.status === 403
-          ? 'Repost Deals is super-admin only.'
+          ? 'Repost Deals is for admins only.'
           : json.error || 'Could not load deals.');
         setDeals([]);
         return;
@@ -123,7 +123,7 @@ export default function RepostDealsPage() {
         toast({
           title: 'Eligibility check failed',
           description: json?.error || (res.status === 401 || res.status === 403
-            ? 'Repost Deals is super-admin only.' : 'Try again.'),
+            ? 'Repost Deals is for admins only.' : 'Try again.'),
           variant: 'destructive',
         });
         return;

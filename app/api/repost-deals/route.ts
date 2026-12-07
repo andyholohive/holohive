@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { requireSuperAdmin } from '@/lib/requireSuperAdmin';
+import { requireRole } from '@/lib/requireSuperAdmin';
 import { findEligibleKols, previewCaps } from '@/lib/repostDealService';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +15,7 @@ function svc() {
 
 /** GET — deal list for the operator console, newest first, with live counts. */
 export async function GET(request: Request) {
-  const guard = await requireSuperAdmin(request);
+  const guard = await requireRole(request, ['admin', 'super_admin']);
   if (!guard.ok) return guard.response;
   const sb = svc();
 
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
  * so the operator's slot/budget numbers match what will actually be sent.
  */
 export async function POST(request: Request) {
-  const guard = await requireSuperAdmin(request);
+  const guard = await requireRole(request, ['admin', 'super_admin']);
   if (!guard.ok) return guard.response;
   const body = await request.json().catch(() => ({} as any));
   const sb = svc();

@@ -840,7 +840,7 @@ export default function Sidebar({ children }: SidebarProps) {
                   {/* Repost Deals — sits with KOLs because eligibility is a
                       KOL-record property (a logged share price), not a
                       campaign one. Super-admin: it commits real spend. */}
-                  {roleView === 'super_admin' && <NavItem href="/repost-deals" icon={Repeat2} label="Repost Deals" />}
+                  {(roleView === 'admin' || roleView === 'super_admin') && <NavItem href="/repost-deals" icon={Repeat2} label="Repost Deals" />}
                 </CollapsibleSection>
               )}
 

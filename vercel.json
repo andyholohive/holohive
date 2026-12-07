@@ -167,6 +167,10 @@
     {
       "path": "/api/cron/reader-post-flags",
       "schedule": "45 */3 * * *"
+    },
+    {
+      "path": "/api/cron/repost-deal-expiry",
+      "schedule": "5 * * * *"
     }
   ]
 }

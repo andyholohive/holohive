@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { requireSuperAdmin } from '@/lib/requireSuperAdmin';
+import { requireRole } from '@/lib/requireSuperAdmin';
 import { findEligibleKols } from '@/lib/repostDealService';
 import { sendRepostOffer } from '@/lib/repostDealBot';
 
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
  * and retryable.
  */
 export async function POST(request: Request, { params }: { params: { id: string } }) {
-  const guard = await requireSuperAdmin(request);
+  const guard = await requireRole(request, ['admin', 'super_admin']);
   if (!guard.ok) return guard.response;
 
   const sb = createClient(
