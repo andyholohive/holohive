@@ -11,14 +11,14 @@ export const dynamic = 'force-dynamic';
  *
  *   GET    ?campaign_id=…            → list the campaign's sources
  *   POST   {campaign_id, activation_key, base_url, token_family, …}
- *   PATCH  {id, …fields}
+ *   PATCH  {id, …fields}   (show_on_portal also flips the synced snapshot)
  *   DELETE {id}
  *
  * Note: no token values live on this table — tokens are per-family in
  * activation_api_tokens (see /api/admin/activation-token). token_family here
  * just names which token the sync should use.
  */
-const FAMILIES = ['fogo', 'venice'] as const;
+const FAMILIES = ['fogo', 'venice', 'jumper'] as const;
 
 function admin() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -94,6 +94,7 @@ export async function PATCH(request: Request) {
   if (FAMILIES.includes(body.token_family)) patch.token_family = body.token_family;
   if (typeof body.enabled === 'boolean') patch.enabled = body.enabled;
   if (Number.isFinite(body.sort_order)) patch.sort_order = body.sort_order;
+  if (typeof body.show_on_portal === 'boolean') patch.show_on_portal = body.show_on_portal;
 
   const { data, error } = await (admin() as any)
     .from('campaign_activation_sources')
@@ -102,6 +103,16 @@ export async function PATCH(request: Request) {
     .select('*')
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // The client page reads the snapshot (anon RLS: show_on_portal only), so
+  // flip it now rather than waiting for the next hourly sync.
+  if (typeof body.show_on_portal === 'boolean' && data) {
+    await (admin() as any)
+      .from('activation_snapshots')
+      .update({ show_on_portal: body.show_on_portal })
+      .eq('campaign_id', data.campaign_id)
+      .eq('activation_key', data.activation_key);
+  }
   return NextResponse.json({ ok: true, source: data });
 }
 

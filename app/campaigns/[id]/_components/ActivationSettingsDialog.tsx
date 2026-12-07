@@ -520,7 +520,7 @@ export default function ActivationSettingsDialog({
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px]">Bearer token <span className="text-ink-warm-400">(FOGO / VENICE — testing only)</span></Label>
+                  <Label className="text-[11px]">Bearer token <span className="text-ink-warm-400">(FOGO / VENICE / JUMPER — testing only)</span></Label>
                   <Input
                     type="password"
                     value={testToken}

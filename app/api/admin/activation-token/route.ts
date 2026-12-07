@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Super-admin token store for the activation microsite API. One token per
- * client family (fogo / venice). SECRET: stored on activation_api_tokens
+ * client family (fogo / venice / jumper). SECRET: stored on activation_api_tokens
  * (service-role only) and NEVER returned to the browser.
  *
  *   GET  → { fogo: boolean, venice: boolean }  (whether each is set — masked)
@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
  * The hourly sync reads these server-side; the browser only ever learns
  * whether a token exists, never its value.
  */
-const FAMILIES = ['fogo', 'venice'] as const;
+const FAMILIES = ['fogo', 'venice', 'jumper'] as const;
 
 function admin() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   const token_family = FAMILIES.includes(body.token_family) ? body.token_family : '';
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!token_family || !token) {
-    return NextResponse.json({ error: 'token_family (fogo|venice) and token are required' }, { status: 400 });
+    return NextResponse.json({ error: 'token_family (fogo|venice|jumper) and token are required' }, { status: 400 });
   }
   const { error } = await (admin() as any)
     .from('activation_api_tokens')

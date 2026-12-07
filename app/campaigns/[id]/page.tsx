@@ -2992,6 +2992,7 @@ const CampaignDetailsPage = () => {
                 activations={activationSnapshots}
                 kols={campaignKOLs.map((k) => ({ id: k.id, name: k.master_kol?.name || k.name || '' }))}
                 maskHandles={false}
+                showPortalState
               />
             )}
           </TabsContent>

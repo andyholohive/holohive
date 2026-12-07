@@ -5,6 +5,9 @@ import { activationFetch, activationUrl } from '@/lib/activationFetch';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+/** Keep syncing a completed activation this long past its end_date. */
+const COMPLETED_GRACE_MS = 7 * 86_400_000;
+
 /**
  * GET /api/cron/activation-sync
  *
@@ -19,8 +22,8 @@ export const maxDuration = 60;
  * Redirect-safe: microsites 308 apex→www; activationFetch re-attaches the
  * token across same-site hops (the built-in follower would strip it → 401).
  *
- * Status-gate: a source whose stored status is 'completed' AND which already
- * has a snapshot is FROZEN (skipped) — completed activations are final, only
+ * Status-gate: a source whose stored status is 'completed' AND whose snapshot
+ * was taken 7+ days after end_date is FROZEN (skipped) — settled activations are final, only
  * live ones keep moving. Force a resync of a completed one with ?force=1.
  *
  * Endpoints: /api/activation/{summary,entries-daily,entries-by-kol,clicks,ugc}.
@@ -80,13 +83,21 @@ export async function GET(request: Request) {
     for (const s of rows) {
       try {
         // Freeze completed activations that already have a snapshot.
+        // A grace window after end_date keeps it syncing while the vendor
+        // settles and reviews (Jumper volume can move until the draw, ~3 days
+        // after close). Frozen once a snapshot was taken past the window.
         if (!force && s.status === 'completed') {
-          const { count } = await (supabase as any)
+          const { data: snap } = await (supabase as any)
             .from('activation_snapshots')
-            .select('id', { count: 'exact', head: true })
+            .select('end_date, synced_at')
             .eq('campaign_id', s.campaign_id)
-            .eq('activation_key', s.activation_key);
-          if ((count ?? 0) > 0) { skippedCompleted++; continue; }
+            .eq('activation_key', s.activation_key)
+            .maybeSingle();
+          if (snap) {
+            const endMs = snap.end_date ? new Date(snap.end_date).getTime() : NaN;
+            const settled = Number.isNaN(endMs) || new Date(snap.synced_at).getTime() > endMs + COMPLETED_GRACE_MS;
+            if (settled) { skippedCompleted++; continue; }
+          }
         }
 
         const token = tokens[s.token_family];
@@ -120,6 +131,8 @@ export async function GET(request: Request) {
             entries_by_kol_json: blobs['entries-by-kol'],
             clicks_json: blobs.clicks,
             ugc_json: blobs.ugc,
+            // Mirrors the source's portal switch; anon RLS reads only true rows.
+            show_on_portal: s.show_on_portal === true,
             synced_at: new Date().toISOString(),
           }, { onConflict: 'campaign_id,activation_key' });
 

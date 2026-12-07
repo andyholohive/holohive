@@ -1195,6 +1195,9 @@ export default function PublicCampaignPage({ params }: { params: { id: string } 
           .from('activation_snapshots')
           .select('*')
           .eq('campaign_id', actualCampaignId)
+          // Per-activation portal switch (Activation Settings). Anon RLS
+          // enforces it too; this covers a signed-in team member viewing.
+          .eq('show_on_portal', true)
           .order('synced_at', { ascending: false });
         if (snapErr) {
           console.warn('Activation snapshot fetch error:', snapErr);

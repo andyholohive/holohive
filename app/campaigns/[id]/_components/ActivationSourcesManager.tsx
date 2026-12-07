@@ -15,6 +15,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { Switch } from '@/components/ui/switch';
 import { Plus, Trash2, KeyRound, RefreshCw, Save, Check } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirm } from '@/contexts/ConfirmContext';
@@ -28,13 +29,14 @@ type Source = {
   activation_id_param: string | null;
   token_family: string;
   enabled: boolean;
+  show_on_portal: boolean;
   status: string | null;
   last_synced_at: string | null;
 };
 
 type TokenState = Record<string, { set: boolean; updated_at: string | null }>;
 
-const FAMILIES = ['fogo', 'venice'] as const;
+const FAMILIES = ['fogo', 'venice', 'jumper'] as const;
 const emptyNew = { activation_key: '', display_name: '', base_url: '', activation_id_param: '', token_family: 'venice' };
 
 export default function ActivationSourcesManager({ campaignId }: { campaignId: string }) {
@@ -43,7 +45,7 @@ export default function ActivationSourcesManager({ campaignId }: { campaignId: s
   const [loading, setLoading] = useState(true);
   const [sources, setSources] = useState<Source[]>([]);
   const [tokens, setTokens] = useState<TokenState>({});
-  const [tokenInput, setTokenInput] = useState<Record<string, string>>({ fogo: '', venice: '' });
+  const [tokenInput, setTokenInput] = useState<Record<string, string>>({ fogo: '', venice: '', jumper: '' });
   const [savingToken, setSavingToken] = useState<string | null>(null);
   const [newSrc, setNewSrc] = useState({ ...emptyNew });
   const [adding, setAdding] = useState(false);
@@ -199,6 +201,17 @@ export default function ActivationSourcesManager({ campaignId }: { campaignId: s
                   </StatusBadge>
                   <span className="uppercase text-[10px] text-ink-warm-400">{s.token_family}</span>
                   <div className="ml-auto flex items-center gap-1">
+                    {/* Client-portal visibility. Off = synced and visible to the
+                        team (Activations tab) but not on the client page. */}
+                    <label className="flex items-center gap-1.5 mr-1 text-[11px] text-ink-warm-600 cursor-pointer">
+                      <Switch
+                        checked={s.show_on_portal}
+                        disabled={busyId === s.id}
+                        onCheckedChange={(v) => patchSource(s.id, { show_on_portal: v })}
+                        aria-label="Show on client portal"
+                      />
+                      On portal
+                    </label>
                     <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={busyId === s.id} onClick={() => patchSource(s.id, { enabled: !s.enabled })}>
                       {s.enabled ? 'Disable' : 'Enable'}
                     </Button>
@@ -210,6 +223,7 @@ export default function ActivationSourcesManager({ campaignId }: { campaignId: s
                 <div className="text-ink-warm-500 break-all">
                   {s.base_url}{s.activation_id_param ? <span className="text-brand">?activation_id={s.activation_id_param}</span> : ''}
                   {!s.enabled && <span className="ml-1 text-rose-500">· disabled</span>}
+                  {!s.show_on_portal && <span className="ml-1 text-amber-600">· hidden from client portal</span>}
                   {s.last_synced_at && <span className="ml-1">· synced {formatDateTime(s.last_synced_at)}</span>}
                 </div>
               </div>
