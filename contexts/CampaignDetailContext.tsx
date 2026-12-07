@@ -180,4 +180,10 @@ export function useCampaignDetail(): CampaignDetailContextType {
   return ctx;
 }
 
+/** Same context, or null outside a campaign page — for components that can
+ *  also run standalone (AddKOLsDialog in the All Lineups rollup). */
+export function useOptionalCampaignDetail(): CampaignDetailContextType | null {
+  return useContext(CampaignDetailContext);
+}
+
 export const CampaignDetailProvider = CampaignDetailContext.Provider;

@@ -11,7 +11,7 @@
  * toolbar layout while letting this component own the form.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useGuestPermissions } from '@/hooks/useGuestPermissions';
 import { Input } from '@/components/ui/input';
@@ -58,12 +58,20 @@ import {
   getContentTypeColor,
   getNewContentTypeColor,
 } from '@/lib/campaignHelpers';
-import { useCampaignDetail } from '@/contexts/CampaignDetailContext';
+import { useOptionalCampaignDetail } from '@/contexts/CampaignDetailContext';
+import { useToast } from '@/hooks/use-toast';
 import type { KolStatus } from '@/lib/kolStatus';
 
 interface AddKOLsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * Standalone use, outside the campaign page (the All Lineups rollup on
+   * /campaigns) [Quazo 2026-12-07]. With no CampaignDetailProvider above it the
+   * dialog loads its own available-KOL list for this campaign and skips the
+   * page-only follow-ups (roster refresh, payment-terms prompt).
+   */
+  campaignId?: string;
 }
 
 const DEFAULT_FORM = {
@@ -76,18 +84,26 @@ const DEFAULT_FORM = {
   payment_method: 'Fiat',
 };
 
-export function AddKOLsDialog({ open, onOpenChange }: AddKOLsDialogProps) {
+export function AddKOLsDialog({ open, onOpenChange, campaignId }: AddKOLsDialogProps) {
   // Asking prices and the initial-payment form are money (lib/memberAccess).
   const { canSeeMoney } = useGuestPermissions();
-  const {
-    campaign,
-    availableKOLs,
-    fetchCampaignKOLs,
-    fetchAvailableKOLs,
-    openPaymentTermsForKol,
-    setPaymentTermsQueue,
-    toast,
-  } = useCampaignDetail();
+  const ctx = useOptionalCampaignDetail();
+  const { toast: localToast } = useToast();
+  const [ownAvailable, setOwnAvailable] = useState<any[]>([]);
+  const standaloneId = ctx ? null : campaignId ?? null;
+  const loadOwnAvailable = async () => {
+    if (!standaloneId) return;
+    try { setOwnAvailable(await CampaignKOLService.getAvailableKOLs(standaloneId)); }
+    catch (err) { console.error('Error fetching available KOLs:', err); }
+  };
+  useEffect(() => {
+    if (open && standaloneId) void loadOwnAvailable();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, standaloneId]);
+
+  const campaign = ctx ? ctx.campaign : (standaloneId ? { id: standaloneId } : null);
+  const availableKOLs = ctx ? ctx.availableKOLs : ownAvailable;
+  const toast = ctx ? ctx.toast : localToast;
 
   const [newKOLData, setNewKOLData] = useState(DEFAULT_FORM);
   const [kolSearchTerm, setKolSearchTerm] = useState('');
@@ -127,8 +143,17 @@ export function AddKOLsDialog({ open, onOpenChange }: AddKOLsDialogProps) {
       setNewKOLData(DEFAULT_FORM);
       setKolSearchTerm('');
       onOpenChange(false);
-      const refreshed = await fetchCampaignKOLs();
-      fetchAvailableKOLs();
+      if (!ctx) {
+        // Standalone: the caller refreshes its own roster on close. The
+        // payment-terms prompt lives on the campaign page, so point there.
+        void loadOwnAvailable();
+        if (newKOLData.hh_status === 'Onboarded') {
+          toast({ title: 'Set payment terms', description: 'Open the campaign page to set payment terms for the KOLs you onboarded.' });
+        }
+        return;
+      }
+      const refreshed = await ctx.fetchCampaignKOLs();
+      ctx.fetchAvailableKOLs();
 
       // [2026-07-25 per Andy] Adding a KOL straight in as Onboarded now
       // prompts for payment terms, same as flipping the status to Onboarded
@@ -144,8 +169,8 @@ export function AddKOLsDialog({ open, onOpenChange }: AddKOLsDialogProps) {
         );
         if (needsTerms.length > 0) {
           const [first, ...rest] = needsTerms;
-          setPaymentTermsQueue(rest);
-          openPaymentTermsForKol(first, refreshed);
+          ctx.setPaymentTermsQueue(rest);
+          ctx.openPaymentTermsForKol(first, refreshed);
         }
       }
     } catch (error) {

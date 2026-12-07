@@ -211,11 +211,10 @@ export default function LineupsTab({
    * Rendered inside a dialog (the All Lineups rollup on /campaigns) rather
    * than as the campaign page's tab. Two things change:
    *
-   * 1. `AddKOLsDialog` is not rendered and its trigger is hidden. That dialog
-   *    calls `useCampaignDetail()`, which THROWS when no provider is above it
-   *    — so outside the campaign page this tab would crash on mount, not on
-   *    click, because the dialog sits in the tree unconditionally. Adding a
-   *    KOL to the roster stays a campaign-page action.
+   * 1. `AddKOLsDialog` runs standalone (gets `campaignId`, loads its own
+   *    available-KOL list) because there is no CampaignDetailProvider here.
+   *    It used to be hidden for that reason; Quazo needed to add KOLs from
+   *    the rollup [2026-12-07]. The payment-terms prompt stays page-only.
    * 2. The split panes drop their `100vh`-relative max height, which is
    *    measured against the window and so overflows a dialog that is itself
    *    only 85vh tall.
@@ -1146,7 +1145,7 @@ export default function LineupsTab({
                 <Button
                   variant="outline"
                   size="sm"
-                  className={`h-7 px-2 focus-brand${embedded ? ' hidden' : ''}`}
+                  className="h-7 px-2 focus-brand"
                   onClick={() => setAddKolsOpen(true)}
                   title="Add KOLs to the campaign roster"
                 >
@@ -1478,19 +1477,15 @@ export default function LineupsTab({
           campaign + availableKOLs from useCampaignDetail(); on close
           we refresh the Lineups roster so newly-added KOLs appear
           without a tab switch. */}
-      {/* Not rendered when embedded — see the `embedded` prop note: this
-          dialog reads useCampaignDetail() and throws without a provider, and
-          it sits in the tree unconditionally, so it would take the whole tab
-          down on mount rather than on click. */}
-      {!embedded && (
-        <AddKOLsDialog
-          open={addKolsOpen}
-          onOpenChange={(open) => {
-            setAddKolsOpen(open);
-            if (!open) void refreshRoster();
-          }}
-        />
-      )}
+      {/* Standalone when embedded — see the `embedded` prop note. */}
+      <AddKOLsDialog
+        open={addKolsOpen}
+        campaignId={embedded ? campaignId : undefined}
+        onOpenChange={(open) => {
+          setAddKolsOpen(open);
+          if (!open) void refreshRoster();
+        }}
+      />
     </DndContext>
   );
 }
