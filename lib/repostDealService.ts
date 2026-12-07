@@ -50,7 +50,10 @@ export async function findEligibleKols(
     .from('master_kols')
     .select('id, name, share_price, niche_tags, niche')
     .is('archived_at', null)
-    .not('share_price', 'is', null);
+    .not('share_price', 'is', null)
+    // [Jdot/Andy 2026-12-07] No answer to /repost counts as yes; only a KOL
+    // who said /repost no (forwarding_eligible = false) is skipped, picked or not.
+    .or('forwarding_eligible.is.null,forwarding_eligible.eq.true');
   if (picked) q = q.in('id', picked);
   const { data: kols } = await q;
 
@@ -138,7 +141,7 @@ export function capsForPicked(eligible: EligibleKol[]): Record<string, number> {
   return caps;
 }
 
-export type RepostCandidate = { id: string; name: string; price: number | null; hasChat: boolean };
+export type RepostCandidate = { id: string; name: string; price: number | null; hasChat: boolean; optedOut: boolean };
 
 /**
  * Who can be hand-picked: every active KOL with a group chat linked to the
@@ -151,11 +154,15 @@ export async function listRepostCandidates(supabase: SupabaseClient<any>): Promi
   const ids = [...new Set(((chats ?? []) as Array<{ master_kol_id: string }>).map(c => c.master_kol_id))];
   if (ids.length === 0) return [];
   const { data: kols } = await (supabase as any)
-    .from('master_kols').select('id, name, share_price').is('archived_at', null).in('id', ids);
-  return ((kols ?? []) as Array<{ id: string; name: string; share_price: number | string | null }>)
+    .from('master_kols').select('id, name, share_price, forwarding_eligible').is('archived_at', null).in('id', ids);
+  return ((kols ?? []) as Array<{ id: string; name: string; share_price: number | string | null; forwarding_eligible: boolean | null }>)
     .map(k => {
       const n = Number(k.share_price);
-      return { id: k.id, name: k.name, price: k.share_price !== null && Number.isFinite(n) && n > 0 ? n : null, hasChat: true };
+      return {
+        id: k.id, name: k.name, hasChat: true,
+        price: k.share_price !== null && Number.isFinite(n) && n > 0 ? n : null,
+        optedOut: k.forwarding_eligible === false,
+      };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }

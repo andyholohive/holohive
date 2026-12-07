@@ -41,7 +41,7 @@ type Deal = {
   offers_total: number; accepted: number; rejected: number; pending: number; declined_cap: number;
 };
 
-type Candidate = { id: string; name: string; price: number | null };
+type Candidate = { id: string; name: string; price: number | null; optedOut?: boolean };
 
 type Preview = {
   eligible_count: number;
@@ -400,7 +400,7 @@ export default function RepostDealsPage() {
               <div>
                 <p className="text-xs text-ink-warm-500 mb-2">
                   Only the KOLs you tick get the offer, and each of them can accept. The budget ceiling still applies.
-                  A KOL needs a share price on their profile to be picked.
+                  A KOL needs a share price on their profile to be picked; anyone who said /repost no is skipped.
                 </p>
                 <div className="relative mb-2">
                   <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-ink-warm-400" />
@@ -416,12 +416,13 @@ export default function RepostDealsPage() {
                     <div className="p-3 text-xs text-ink-warm-500">No KOLs with a linked group chat match.</div>
                   ) : visibleCandidates.map(c => {
                     const checked = picked.includes(c.id);
+                    const blocked = c.price === null || !!c.optedOut;
                     return (
                       <label key={c.id}
-                        className={`flex items-center gap-2.5 px-3 py-2 text-sm ${c.price === null ? 'opacity-50' : 'cursor-pointer hover:bg-cream-50'}`}>
+                        className={`flex items-center gap-2.5 px-3 py-2 text-sm ${blocked ? 'opacity-50' : 'cursor-pointer hover:bg-cream-50'}`}>
                         <Checkbox
                           checked={checked}
-                          disabled={c.price === null}
+                          disabled={blocked}
                           onCheckedChange={v => {
                             setPreview(null);
                             setPicked(prev => v ? [...prev, c.id] : prev.filter(id => id !== c.id));
@@ -429,7 +430,7 @@ export default function RepostDealsPage() {
                         />
                         <span className="flex-1 truncate text-ink-warm-800">{c.name}</span>
                         <span className="text-xs tabular-nums text-ink-warm-500">
-                          {c.price === null ? 'No share price' : money(c.price)}
+                          {c.optedOut ? 'Said /repost no' : c.price === null ? 'No share price' : money(c.price)}
                         </span>
                       </label>
                     );
@@ -470,7 +471,7 @@ export default function RepostDealsPage() {
                   {preview.eligible_count === 0 && (
                     <p className="mt-2 text-xs text-rose-600">
                       {mode === 'pick'
-                        ? 'None of the picked KOLs can receive it. Each needs a share price and a Telegram group chat linked to the bot.'
+                        ? 'None of the picked KOLs can receive it. Each needs a share price and a Telegram group chat linked to the bot, and must not have said /repost no.'
                         : 'Nobody is eligible. A KOL needs a share price logged, a matching niche and tier, and a linked Telegram group chat.'}
                     </p>
                   )}
