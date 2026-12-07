@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireRole } from '@/lib/requireSuperAdmin';
-import { findEligibleKols, previewCaps } from '@/lib/repostDealService';
+import { capsForPicked, findEligibleKols, listRepostCandidates, previewCaps } from '@/lib/repostDealService';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +18,11 @@ export async function GET(request: Request) {
   const guard = await requireRole(request, ['admin', 'super_admin']);
   if (!guard.ok) return guard.response;
   const sb = svc();
+
+  // ?candidates=1 — the hand-pick list for the New Deal dialog.
+  if (new URL(request.url).searchParams.get('candidates') === '1') {
+    return NextResponse.json({ candidates: await listRepostCandidates(sb) });
+  }
 
   const { data: deals, error } = await (sb as any)
     .from('repost_deals').select('*').order('created_at', { ascending: false });
@@ -63,13 +68,15 @@ export async function POST(request: Request) {
 
   const nicheTags: string[] = Array.isArray(body.niche_tags) ? body.niche_tags : [];
   const tiers: string[] = Array.isArray(body.tiers) ? body.tiers : [];
+  const kolIds: string[] = Array.isArray(body.target_kol_ids)
+    ? body.target_kol_ids.filter((x: unknown) => typeof x === 'string') : [];
   const tierCaps: Record<string, number> = body.tier_caps ?? {};
 
   if (body.preview) {
-    const eligible = await findEligibleKols(sb, { nicheTags, tiers });
+    const eligible = await findEligibleKols(sb, { nicheTags, tiers, kolIds });
     return NextResponse.json({
       eligible_count: eligible.length,
-      ...previewCaps(eligible, tierCaps),
+      ...previewCaps(eligible, kolIds.length > 0 ? capsForPicked(eligible) : tierCaps),
       eligible: eligible.map(e => ({ id: e.master_kol_id, name: e.name, tier: e.tier, price: e.price })),
     });
   }
@@ -81,9 +88,10 @@ export async function POST(request: Request) {
   const { data, error } = await (sb as any).from('repost_deals').insert({
     name: body.name.trim(),
     source_post_link: body.source_post_link.trim(),
-    niche_tags: nicheTags,
-    tiers,
-    tier_caps: tierCaps,
+    niche_tags: kolIds.length > 0 ? [] : nicheTags,
+    tiers: kolIds.length > 0 ? [] : tiers,
+    tier_caps: kolIds.length > 0 ? {} : tierCaps,   // picked: written from the picks at launch
+    target_kol_ids: kolIds.length > 0 ? kolIds : null,
     budget_total: Number(body.budget_total),
     // §7 step 4: 24h default, editable per deal.
     closes_at: body.closes_at ?? new Date(Date.now() + 24 * 3600_000).toISOString(),

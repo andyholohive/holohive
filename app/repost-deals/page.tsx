@@ -26,9 +26,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { formatDateTime } from '@/lib/dateFormat';
-import { Repeat2, Plus, Send, Ban, BadgeCheck, Users } from 'lucide-react';
+import { Repeat2, Plus, Send, Ban, BadgeCheck, Users, Search } from 'lucide-react';
 
 type Deal = {
   id: string; name: string; source_post_link: string; status: string;
@@ -38,6 +40,8 @@ type Deal = {
   launched_at: string | null; created_at: string;
   offers_total: number; accepted: number; rejected: number; pending: number; declined_cap: number;
 };
+
+type Candidate = { id: string; name: string; price: number | null };
 
 type Preview = {
   eligible_count: number;
@@ -70,6 +74,12 @@ export default function RepostDealsPage() {
     name: '', source_post_link: '', budget_total: '', hours: '24',
     niche: '', tiers: [] as string[], caps: {} as Record<string, string>,
   });
+  // [Quazo 2026-12-07] "Pick KOLs" sends the offer to exactly these people
+  // instead of everyone in a tier.
+  const [mode, setMode] = useState<'tier' | 'pick'>('tier');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  const [pickSearch, setPickSearch] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
@@ -94,6 +104,27 @@ export default function RepostDealsPage() {
   };
   useEffect(() => { load(); }, []);
 
+  useEffect(() => {
+    if (!createOpen || mode !== 'pick' || candidates) return;
+    fetch('/api/repost-deals?candidates=1')
+      .then(r => r.json())
+      .then(j => setCandidates(j.candidates ?? []))
+      .catch(() => setCandidates([]));
+  }, [createOpen, mode, candidates]);
+
+  const targetBody = () => mode === 'pick'
+    ? { target_kol_ids: picked }
+    : {
+        niche_tags: form.niche.split(',').map(s => s.trim()).filter(Boolean),
+        tiers: form.tiers,
+        tier_caps: capsNumeric,
+      };
+
+  const visibleCandidates = useMemo(() => {
+    const q = pickSearch.trim().toLowerCase();
+    return (candidates ?? []).filter(c => !q || c.name.toLowerCase().includes(q));
+  }, [candidates, pickSearch]);
+
   const capsNumeric = useMemo(() => {
     const out: Record<string, number> = {};
     for (const [k, v] of Object.entries(form.caps)) {
@@ -108,12 +139,7 @@ export default function RepostDealsPage() {
     try {
       const res = await fetch('/api/repost-deals', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          preview: true,
-          niche_tags: form.niche.split(',').map(s => s.trim()).filter(Boolean),
-          tiers: form.tiers,
-          tier_caps: capsNumeric,
-        }),
+        body: JSON.stringify({ preview: true, ...targetBody() }),
       });
       const json = await res.json().catch(() => ({}));
       // An error body has no perTier. Surface it instead of storing a shape
@@ -133,6 +159,10 @@ export default function RepostDealsPage() {
   };
 
   const createAndLaunch = async (launch: boolean) => {
+    if (mode === 'pick' && picked.length === 0) {
+      toast({ title: 'Pick at least one KOL', variant: 'destructive' });
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch('/api/repost-deals', {
@@ -141,9 +171,7 @@ export default function RepostDealsPage() {
           name: form.name,
           source_post_link: form.source_post_link,
           budget_total: Number(form.budget_total),
-          niche_tags: form.niche.split(',').map(s => s.trim()).filter(Boolean),
-          tiers: form.tiers,
-          tier_caps: capsNumeric,
+          ...targetBody(),
           closes_at: new Date(Date.now() + Number(form.hours || 24) * 3600_000).toISOString(),
         }),
       });
@@ -160,6 +188,9 @@ export default function RepostDealsPage() {
       }
       setCreateOpen(false);
       setForm({ name: '', source_post_link: '', budget_total: '', hours: '24', niche: '', tiers: [], caps: {} });
+      setMode('tier');
+      setPicked([]);
+      setPickSearch('');
       setPreview(null);
       await load();
     } catch (err: any) {
@@ -292,7 +323,7 @@ export default function RepostDealsPage() {
           <DialogHeader>
             <DialogTitle>New repost deal</DialogTitle>
             <DialogDescription>
-              One offer, broadcast to every eligible KOL group chat. Slots and budget cap the spend.
+              One offer, sent to the group chat of each chosen KOL. Slots and budget cap the spend.
             </DialogDescription>
           </DialogHeader>
 
@@ -324,34 +355,94 @@ export default function RepostDealsPage() {
             </div>
 
             <div>
-              <Label>Niche tags</Label>
-              <Input className="h-9 focus-brand" value={form.niche}
-                onChange={e => setForm({ ...form, niche: e.target.value })}
-                placeholder="Comma-separated. Leave blank to target every niche." />
+              <Label>Who gets the offer</Label>
+              <Tabs value={mode} onValueChange={v => { setMode(v as 'tier' | 'pick'); setPreview(null); }}>
+                <TabsList className="mt-1">
+                  <TabsTrigger value="tier">By tier</TabsTrigger>
+                  <TabsTrigger value="pick">Pick KOLs</TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
 
-            <div>
-              <Label>Tiers and slot caps</Label>
-              <p className="text-xs text-ink-warm-500 mb-2">
-                A tier with no cap gets no slots. Tier comes from Channel Score and is frozen when the deal launches.
-              </p>
-              <div className="grid grid-cols-5 gap-2">
-                {TIERS.map(t => (
-                  <div key={t}>
-                    <div className="text-[11px] uppercase tracking-wider text-ink-warm-400 mb-1">Tier {t}</div>
-                    <Input
-                      className="h-9 focus-brand" inputMode="numeric" placeholder="0"
-                      value={form.caps[t] ?? ''}
-                      onChange={e => {
-                        const caps = { ...form.caps, [t]: e.target.value };
-                        const tiers = Object.entries(caps).filter(([, v]) => Number(v) > 0).map(([k]) => k);
-                        setForm({ ...form, caps, tiers });
-                      }}
-                    />
+            {mode === 'tier' ? (
+              <>
+                <div>
+                  <Label>Niche tags</Label>
+                  <Input className="h-9 focus-brand" value={form.niche}
+                    onChange={e => setForm({ ...form, niche: e.target.value })}
+                    placeholder="Comma-separated. Leave blank to target every niche." />
+                </div>
+
+                <div>
+                  <Label>Tiers and slot caps</Label>
+                  <p className="text-xs text-ink-warm-500 mb-2">
+                    A tier with no cap gets no slots. Tier comes from Channel Score and is frozen when the deal launches.
+                  </p>
+                  <div className="grid grid-cols-5 gap-2">
+                    {TIERS.map(t => (
+                      <div key={t}>
+                        <div className="text-[11px] uppercase tracking-wider text-ink-warm-400 mb-1">Tier {t}</div>
+                        <Input
+                          className="h-9 focus-brand" inputMode="numeric" placeholder="0"
+                          value={form.caps[t] ?? ''}
+                          onChange={e => {
+                            const caps = { ...form.caps, [t]: e.target.value };
+                            const tiers = Object.entries(caps).filter(([, v]) => Number(v) > 0).map(([k]) => k);
+                            setForm({ ...form, caps, tiers });
+                          }}
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
+                </div>
+              </>
+            ) : (
+              <div>
+                <p className="text-xs text-ink-warm-500 mb-2">
+                  Only the KOLs you tick get the offer, and each of them can accept. The budget ceiling still applies.
+                  A KOL needs a share price on their profile to be picked.
+                </p>
+                <div className="relative mb-2">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-ink-warm-400" />
+                  <Input className="h-9 pl-8 focus-brand" value={pickSearch}
+                    onChange={e => setPickSearch(e.target.value)} placeholder="Search KOLs" />
+                </div>
+                <div className="max-h-56 overflow-y-auto rounded-lg border border-cream-200 divide-y divide-cream-100">
+                  {candidates === null ? (
+                    <div className="p-2 space-y-2">
+                      {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-7" />)}
+                    </div>
+                  ) : visibleCandidates.length === 0 ? (
+                    <div className="p-3 text-xs text-ink-warm-500">No KOLs with a linked group chat match.</div>
+                  ) : visibleCandidates.map(c => {
+                    const checked = picked.includes(c.id);
+                    return (
+                      <label key={c.id}
+                        className={`flex items-center gap-2.5 px-3 py-2 text-sm ${c.price === null ? 'opacity-50' : 'cursor-pointer hover:bg-cream-50'}`}>
+                        <Checkbox
+                          checked={checked}
+                          disabled={c.price === null}
+                          onCheckedChange={v => {
+                            setPreview(null);
+                            setPicked(prev => v ? [...prev, c.id] : prev.filter(id => id !== c.id));
+                          }}
+                        />
+                        <span className="flex-1 truncate text-ink-warm-800">{c.name}</span>
+                        <span className="text-xs tabular-nums text-ink-warm-500">
+                          {c.price === null ? 'No share price' : money(c.price)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-xs text-ink-warm-500">
+                  {picked.length} picked
+                  {picked.length > 0 && candidates && (
+                    <> · total if all accept <b>{money(candidates.filter(c => picked.includes(c.id)).reduce((s, c) => s + (c.price ?? 0), 0))}</b></>
+                  )}
+                </p>
               </div>
-            </div>
+            )}
 
             <div className="rounded-lg border border-cream-200 p-3 bg-cream-50/50">
               <div className="flex items-center justify-between gap-3">
@@ -378,8 +469,9 @@ export default function RepostDealsPage() {
                   )}
                   {preview.eligible_count === 0 && (
                     <p className="mt-2 text-xs text-rose-600">
-                      Nobody is eligible. A KOL needs a share price logged, a matching niche and tier, and a linked
-                      Telegram group chat.
+                      {mode === 'pick'
+                        ? 'None of the picked KOLs can receive it. Each needs a share price and a Telegram group chat linked to the bot.'
+                        : 'Nobody is eligible. A KOL needs a share price logged, a matching niche and tier, and a linked Telegram group chat.'}
                     </p>
                   )}
                   <div className="mt-2 flex flex-wrap gap-1.5">

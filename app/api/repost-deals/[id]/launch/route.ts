@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireRole } from '@/lib/requireSuperAdmin';
-import { findEligibleKols } from '@/lib/repostDealService';
+import { capsForPicked, findEligibleKols } from '@/lib/repostDealService';
 import { sendRepostOffer } from '@/lib/repostDealBot';
 
 export const dynamic = 'force-dynamic';
@@ -32,9 +32,11 @@ export async function POST(request: Request, { params }: { params: { id: string 
     return NextResponse.json({ error: `deal is ${deal.status}, not draft` }, { status: 409 });
   }
 
+  const picked: string[] = Array.isArray(deal.target_kol_ids) ? deal.target_kol_ids : [];
   const eligible = await findEligibleKols(sb, {
     nicheTags: deal.niche_tags ?? [],
     tiers: deal.tiers ?? [],
+    kolIds: picked,
   });
 
   // §8: "If no KOLs are eligible at Step 2, the deal cannot launch and the
@@ -46,7 +48,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
       .is('archived_at', null).not('share_price', 'is', null);
     return NextResponse.json({
       error: 'No eligible KOLs',
-      reason: (priced ?? 0) === 0
+      reason: picked.length > 0
+        ? 'None of the picked KOLs has both a share price and a Telegram group chat linked to the bot.'
+        : (priced ?? 0) === 0
         ? 'No KOL has a share price logged. A repost price is required before a KOL can receive an offer (spec §3).'
         : 'KOLs have share prices, but none match this deal\'s niche tags, tiers, and a linked Telegram group chat.',
       priced_kols: priced ?? 0,
@@ -65,8 +69,16 @@ export async function POST(request: Request, { params }: { params: { id: string 
   );
   if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });
 
+  // Hand-picked: one seat per picked KOL, by the tier frozen on their offer,
+  // so everyone picked can accept and the budget is the only limit.
+  const pickedCaps = picked.length > 0 ? capsForPicked(eligible) : null;
+  if (pickedCaps) deal.tier_caps = pickedCaps;
+
   await (sb as any).from('repost_deals')
-    .update({ status: 'live', launched_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .update({
+      status: 'live', launched_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      ...(pickedCaps ? { tier_caps: pickedCaps } : {}),
+    })
     .eq('id', deal.id);
 
   const { data: offers } = await (sb as any)
