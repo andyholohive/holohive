@@ -48,8 +48,13 @@ export function offerText(deal: any, offer: any): string {
   ].join('\n');
 }
 
-export const ACCEPTED_TEXT = (price: number | string) =>
-  `Locked in. Your slot is confirmed at <b>${money(price)}</b>.\nShare the post to your channel.`;
+// [Quazo 2026-12-07] The accepted edit replaces the offer text, so it must
+// carry the link again — it used to drop it, leaving the KOL who just said yes
+// with nothing to share.
+export const ACCEPTED_TEXT = (price: number | string, link?: string | null) => [
+  `Locked in. Your slot is confirmed at <b>${money(price)}</b>.`,
+  link ? `Share this post to your channel: ${escapeHtml(link)}` : 'Share the post to your channel.',
+].join('\n');
 
 export const REJECTED_TEXT =
   "No problem, marked as a pass. We'll send the next deal your way.";
@@ -100,13 +105,13 @@ export async function sendRepostOffer(
 
 /** Replace a message's body and drop its buttons — the shape every
  *  terminal state in §6 takes. */
-export async function retireOfferMessage(chatId: string, messageId: number, text: string) {
+export async function retireOfferMessage(chatId: string, messageId: number, text: string, opts: { preview?: boolean } = {}) {
   await tg('editMessageText', {
     chat_id: chatId,
     message_id: messageId,
     text,
     parse_mode: 'HTML',
-    disable_web_page_preview: true,
+    disable_web_page_preview: !opts.preview,
     reply_markup: { inline_keyboard: [] },
   });
 }

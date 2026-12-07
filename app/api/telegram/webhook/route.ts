@@ -1587,7 +1587,11 @@ async function handleRepostDealCallback(cq: any) {
   }
 
   if (outcome.result === 'accepted') {
-    if (messageId) await retireOfferMessage(chatId, messageId, ACCEPTED_TEXT(outcome.price));
+    if (messageId) {
+      const { data: deal } = await (supabaseAdmin as any)
+        .from('repost_deals').select('source_post_link').eq('id', offer.deal_id).maybeSingle();
+      await retireOfferMessage(chatId, messageId, ACCEPTED_TEXT(outcome.price, deal?.source_post_link), { preview: true });
+    }
     await answerCallbackQuery(callbackId, 'Slot locked.');
     // The claim may have been the one that filled the deal. Retire everyone
     // else's message now rather than leaving live buttons that cannot pay.
