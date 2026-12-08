@@ -776,7 +776,7 @@ export default function PublicFormPage({ params }: { params: { id: string } }) {
                   className={`focus-brand w-full justify-start text-left font-normal ${hasError ? 'border-rose-500' : ''}`}
                   style={{
                     borderColor: hasError ? '#ef4444' : 'var(--hairline)',
-                    backgroundColor: 'white',
+                    backgroundColor: 'var(--surface)',
                     color: formData[field.id] ? 'var(--ink)' : 'var(--ink-faint)'
                   }}
                 >

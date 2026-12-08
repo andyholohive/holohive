@@ -307,7 +307,7 @@ export default function ScoutQualifyDialog({ open, onClose, onOpportunityCreated
 
                 {/* Recommended */}
                 {report.report?.recommended_next_step && (
-                  <div className="p-3 rounded-lg text-sm" style={{ backgroundColor: '#3e869215', border: '1px solid #3e869240', color: '#2d6269' }}>
+                  <div className="p-3 rounded-lg text-sm" style={{ backgroundColor: '#3e869215', border: '1px solid #3e869240', color: 'rgb(var(--c-brand-dark))' }}>
                     <strong>Recommended:</strong> {report.report.recommended_next_step}
                   </div>
                 )}

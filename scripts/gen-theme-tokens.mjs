@@ -60,7 +60,7 @@ const hand = {
   dark: {
     'cream-50': PAGE, 'cream-100': '#201E1B', 'cream-200': '#2E2B27', 'cream-300': '#403C36',
     'ink-warm-900': '#F3EFE6', 'ink-warm-800': '#E4DFD4', 'ink-warm-700': '#CDC6B8', 'ink-warm-500': '#A39C8E',
-    'ink-warm-400': '#7F786B', 'ink-warm-300': '#5B554B', 'ink-warm-200': '#3A3632', 'ink-warm-100': '#272421', 'ink-warm-50': PAGE,
+    'ink-warm-400': '#8A8376', 'ink-warm-300': '#6E675C', 'ink-warm-200': '#3A3632', 'ink-warm-100': '#272421', 'ink-warm-50': PAGE,
     'brand': '#4A96A2', 'brand-hover': '#5BA8B3', 'brand-light': '#163237', 'brand-soft': '#172C2E', 'brand-dark': '#7FBAC4', 'brand-deep': '#9DCFD6',
     'surface': '#1D1B18',
   },

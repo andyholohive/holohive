@@ -3890,7 +3890,7 @@ export default function ClientsPage() {
                                 type="button"
                                 variant="outline"
                                 className="focus-brand justify-start text-left font-normal"
-                                style={{ borderColor: 'var(--hairline)', backgroundColor: 'white', color: newClient.start_date ? 'var(--ink)' : 'var(--ink-faint)' }}
+                                style={{ borderColor: 'var(--hairline)', backgroundColor: 'var(--surface)', color: newClient.start_date ? 'var(--ink)' : 'var(--ink-faint)' }}
                               >
                                 <CalendarIcon className="mr-2 h-4 w-4" />
                                 {newClient.start_date
@@ -4763,7 +4763,7 @@ export default function ClientsPage() {
                       <Label>Date <span className="text-rose-500">*</span></Label>
                       <Popover>
                         <PopoverTrigger asChild>
-                          <Button variant="outline" className="focus-brand justify-start text-left font-normal" style={{ borderColor: 'var(--hairline)', backgroundColor: 'white', color: decisionForm.decision_date ? 'var(--ink)' : 'var(--ink-faint)' }}>
+                          <Button variant="outline" className="focus-brand justify-start text-left font-normal" style={{ borderColor: 'var(--hairline)', backgroundColor: 'var(--surface)', color: decisionForm.decision_date ? 'var(--ink)' : 'var(--ink-faint)' }}>
                             <CalendarIcon className="mr-2 h-4 w-4" />
                             {decisionForm.decision_date ? formatDate(decisionForm.decision_date) : 'Select date'}
                           </Button>
@@ -4872,7 +4872,7 @@ export default function ClientsPage() {
                     <Label>Meeting Date <span className="text-rose-500">*</span></Label>
                     <Popover>
                       <PopoverTrigger asChild>
-                        <Button variant="outline" className="focus-brand justify-start text-left font-normal" style={{ borderColor: 'var(--hairline)', backgroundColor: 'white', color: meetingNoteForm.meeting_date ? 'var(--ink)' : 'var(--ink-faint)' }}>
+                        <Button variant="outline" className="focus-brand justify-start text-left font-normal" style={{ borderColor: 'var(--hairline)', backgroundColor: 'var(--surface)', color: meetingNoteForm.meeting_date ? 'var(--ink)' : 'var(--ink-faint)' }}>
                           <CalendarIcon className="mr-2 h-4 w-4" />
                           {meetingNoteForm.meeting_date ? formatDate(meetingNoteForm.meeting_date) : 'Select date'}
                         </Button>
@@ -5236,7 +5236,7 @@ export default function ClientsPage() {
                             <Button
                               variant="outline"
                               className="focus-brand justify-between font-normal h-auto min-h-9 py-2 text-left"
-                              style={{ borderColor: 'var(--hairline)', backgroundColor: 'white', color: selectedUsers.length > 0 ? 'var(--ink)' : 'var(--ink-faint)' }}
+                              style={{ borderColor: 'var(--hairline)', backgroundColor: 'var(--surface)', color: selectedUsers.length > 0 ? 'var(--ink)' : 'var(--ink-faint)' }}
                             >
                               <span className="truncate">{triggerLabel}</span>
                               <ChevronDown className="h-4 w-4 text-ink-warm-400 flex-shrink-0 ml-2" />

@@ -789,7 +789,7 @@ export default function CampaignsPage() {
                           className="focus-brand justify-start text-left font-normal focus:ring-2 focus:ring-brand focus:border-brand"
                           style={{
                             borderColor: "var(--hairline)",
-                            backgroundColor: "white",
+                            backgroundColor: "var(--surface)",
                             color: newCampaign.start_date ? "var(--ink)" : "var(--ink-faint)"
                           }}
                         >
@@ -956,7 +956,7 @@ export default function CampaignsPage() {
                             className="focus-brand justify-start text-left font-normal focus:ring-2 focus:ring-brand focus:border-brand"
                             style={{
                               borderColor: 'var(--hairline)',
-                              backgroundColor: 'white',
+                              backgroundColor: 'var(--surface)',
                               color: newCampaign.intro_call_date ? 'var(--ink)' : 'var(--ink-faint)'
                             }}
                           >

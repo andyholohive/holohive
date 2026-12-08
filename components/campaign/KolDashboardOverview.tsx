@@ -201,7 +201,7 @@ export function KolDashboardOverview() {
                   tick={({ x, y, payload }: any) => (
                     <g transform={`translate(${x},${y})`}>
                       {payload.value === 'X' ? (
-                        <text x={0} y={0} dy={16} textAnchor="middle" fill="#000000" fontSize={14} fontWeight="bold">𝕏</text>
+                        <text x={0} y={0} dy={16} textAnchor="middle" fill="var(--ink)" fontSize={14} fontWeight="bold">𝕏</text>
                       ) : payload.value === 'Telegram' ? (
                         <g>
                           <svg x={-8} y={0} width={16} height={16} viewBox="0 0 24 24" fill="#0088cc">

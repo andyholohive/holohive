@@ -982,7 +982,7 @@ export function ContentDashboardTableView() {
                         <div className="w-full flex items-center h-7 min-h-[28px] justify-start">
                           <Select value={bulkContentPlatform} onValueChange={v => setBulkContentPlatform(v)}>
                             <SelectTrigger
-                              className="border-none shadow-none bg-transparent h-7 px-0 py-0 text-xs font-semibold text-black focus:outline-none focus:ring-0 focus:border-none focus-visible:outline-none focus-visible:ring-0 focus-visible:border-none [&>span]:text-xs [&>span]:font-semibold [&>span]:text-black"
+                              className="border-none shadow-none bg-transparent h-7 px-0 py-0 text-xs font-semibold text-ink-warm-900 focus:outline-none focus:ring-0 focus:border-none focus-visible:outline-none focus-visible:ring-0 focus-visible:border-none [&>span]:text-xs [&>span]:font-semibold [&>span]:text-black"
                               style={{ outline: 'none', boxShadow: 'none' }}
                             >
                               <SelectValue placeholder="Select" />
@@ -1000,7 +1000,7 @@ export function ContentDashboardTableView() {
                         <div className="w-full flex items-center h-7 min-h-[28px] justify-start">
                           <Select value={bulkContentType} onValueChange={v => setBulkContentType(v)}>
                             <SelectTrigger
-                              className="border-none shadow-none bg-transparent h-7 px-0 py-0 text-xs font-semibold text-black focus:outline-none focus:ring-0 focus:border-none focus-visible:outline-none focus-visible:ring-0 focus-visible:border-none [&>span]:text-xs [&>span]:font-semibold [&>span]:text-black"
+                              className="border-none shadow-none bg-transparent h-7 px-0 py-0 text-xs font-semibold text-ink-warm-900 focus:outline-none focus:ring-0 focus:border-none focus-visible:outline-none focus-visible:ring-0 focus-visible:border-none [&>span]:text-xs [&>span]:font-semibold [&>span]:text-black"
                               style={{ outline: 'none', boxShadow: 'none' }}
                             >
                               <SelectValue placeholder="Select" />
@@ -1018,7 +1018,7 @@ export function ContentDashboardTableView() {
                         <div className="w-full flex items-center h-7 min-h-[28px] justify-start">
                           <Select value={bulkContentStatus} onValueChange={v => setBulkContentStatus(v)}>
                             <SelectTrigger
-                              className="border-none shadow-none bg-transparent h-7 px-0 py-0 text-xs font-semibold text-black focus:outline-none focus:ring-0 focus:border-none focus-visible:outline-none focus-visible:ring-0 focus-visible:border-none [&>span]:text-xs [&>span]:font-semibold [&>span]:text-black"
+                              className="border-none shadow-none bg-transparent h-7 px-0 py-0 text-xs font-semibold text-ink-warm-900 focus:outline-none focus:ring-0 focus:border-none focus-visible:outline-none focus-visible:ring-0 focus-visible:border-none [&>span]:text-xs [&>span]:font-semibold [&>span]:text-black"
                               style={{ outline: 'none', boxShadow: 'none' }}
                             >
                               <SelectValue placeholder="Select" />
@@ -1038,7 +1038,7 @@ export function ContentDashboardTableView() {
                             <PopoverTrigger asChild>
                               <Button
                                 variant="ghost"
-                                className="h-7 px-0 py-0 text-xs font-semibold text-black hover:bg-transparent"
+                                className="h-7 px-0 py-0 text-xs font-semibold text-ink-warm-900 hover:bg-transparent"
                               >
                                 {bulkContentActivationDate ? formatDisplayDate(bulkContentActivationDate) : 'Select'}
                               </Button>

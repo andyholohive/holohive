@@ -27,7 +27,7 @@ export function BriefTelegramPreview({ chatTitle, content, notice }: {
   return (
     <div className="flex min-h-screen flex-col bg-[#dfe8ee] font-sans">
       <div className="flex items-center gap-2.5 bg-[#3f6d93] px-3.5 py-2.5 text-white">
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-white">
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-[#fff]">
           <Image src="/images/logo.png" alt="" width={26} height={26} />
         </span>
         <div className="min-w-0">
@@ -40,18 +40,18 @@ export function BriefTelegramPreview({ chatTitle, content, notice }: {
         <span className="self-center rounded-full bg-black/40 px-2.5 py-0.5 text-[11.5px] text-white">Saturday</span>
 
         {notice && (
-          <div className="self-center rounded-xl bg-white/85 px-4 py-3 text-center text-[13px] text-ink-warm-700">
-            <b className="mb-1 block text-ink-warm-900">{notice.title}</b>{notice.body}
+          <div className="self-center rounded-xl bg-[#fff]/85 px-4 py-3 text-center text-[13px] text-[#46423A]">
+            <b className="mb-1 block text-[#16140F]">{notice.title}</b>{notice.body}
           </div>
         )}
 
         {content.kind === 'none' ? (
-          <div className="self-center rounded-xl bg-white/85 px-4 py-3 text-center text-[13px] text-ink-warm-700">
-            <b className="mb-1 block text-ink-warm-900">{content.title}</b>{content.body}
+          <div className="self-center rounded-xl bg-[#fff]/85 px-4 py-3 text-center text-[13px] text-[#46423A]">
+            <b className="mb-1 block text-[#16140F]">{content.title}</b>{content.body}
           </div>
         ) : (
           <>
-            <div className="max-w-[94%] rounded-[14px_14px_14px_4px] bg-white px-2.5 pb-1.5 pt-2 text-sm leading-snug text-[#111] shadow-[0_1px_1px_rgba(0,0,0,.08)]">
+            <div className="max-w-[94%] rounded-[14px_14px_14px_4px] bg-[#fff] px-2.5 pb-1.5 pt-2 text-sm leading-snug text-[#111] shadow-[0_1px_1px_rgba(0,0,0,.08)]">
               <p className="mb-0.5 text-[13px] font-semibold text-[#22699a]">Holo Hive Korea Signal</p>
               {content.kind === 'short' ? (
                 <>

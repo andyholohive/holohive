@@ -417,7 +417,7 @@ export function DeliverableWizard({ open, onOpenChange, teamMembers, clients, on
                     <Button
                       variant="outline"
                       className="focus-brand w-full justify-start text-left font-normal"
-                      style={{ borderColor: 'var(--hairline)', backgroundColor: 'white', color: 'var(--ink)' }}
+                      style={{ borderColor: 'var(--hairline)', backgroundColor: 'var(--surface)', color: 'var(--ink)' }}
                     >
                       <CalendarIcon className="mr-2 h-4 w-4" />
                       {formatDate(startDate)}
@@ -616,7 +616,7 @@ export function DeliverableWizard({ open, onOpenChange, teamMembers, clients, on
                                 className="focus-brand h-8 text-xs w-full justify-start text-left font-normal"
                                 style={{
                                   borderColor: 'var(--hairline)',
-                                  backgroundColor: 'white',
+                                  backgroundColor: 'var(--surface)',
                                   color: (dueDateOverrides[s.step_order] || dueDates[s.step_order]) ? 'var(--ink)' : 'var(--ink-faint)',
                                 }}
                               >

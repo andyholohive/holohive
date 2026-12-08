@@ -434,7 +434,7 @@ export function OpportunitySlideOver() {
         )}
 
         {slideOverMode === 'view' && actionGuidance && (
-          <div className="px-6 py-3 border-b border-sky-200" style={{ backgroundColor: '#f0f9fa' }}>
+          <div className="px-6 py-3 border-b border-sky-200" style={{ backgroundColor: 'rgb(var(--c-sky-50))' }}>
             <div className="flex items-start gap-2">
               <Zap className="h-4 w-4 flex-shrink-0 mt-0.5 text-brand"/>
               <div>

@@ -52,12 +52,12 @@ body > * { position: relative; z-index: 1; }
 
 /* Secondary cream button (refined outline alternative). */
 .btn-cream {
-  background: linear-gradient(180deg, #FFFFFF 0%, #FBF9F4 100%);
-  border: 1px solid #EBE6D8;
+  background: linear-gradient(180deg, rgb(var(--c-surface)) 0%, rgb(var(--c-cream-50)) 100%);
+  border: 1px solid rgb(var(--c-cream-200));
   box-shadow: 0 1px 0 rgba(255,255,255,0.6) inset, 0 1px 2px rgba(60,40,20,0.04);
   transition: background 0.15s ease, border-color 0.15s ease;
 }
-.btn-cream:hover { background: #FBF9F4; border-color: #D9D2BD; }
+.btn-cream:hover { background: rgb(var(--c-cream-50)); border-color: rgb(var(--c-cream-300)); }
 
 /* Brand-tinted feature card — replaces the v9 dark cards.
    Differentiation through hue + subtle gradient, not value contrast. */
@@ -81,7 +81,7 @@ body > * { position: relative; z-index: 1; }
    tracking + mono counter on the right. Used to break Dashboard / Clients
    pages into 01 / 02 / 03 visual chapters. */
 .section-head {
-  border-top: 1px solid #EBE6D8;
+  border-top: 1px solid rgb(var(--c-cream-200));
   padding-top: 18px;
   margin-bottom: 20px;
   display: flex;
@@ -90,8 +90,8 @@ body > * { position: relative; z-index: 1; }
   gap: 16px;
 }
 .section-head.first { border-top: 0; padding-top: 0; }
-.section-head .label   { font-size: 11px; font-weight: 600; color: #16140F; text-transform: uppercase; letter-spacing: 0.28em; }
-.section-head .counter { font-family: 'Geist Mono', monospace; font-size: 10px; color: #9A9385; letter-spacing: 0.12em; text-transform: uppercase; }
+.section-head .label   { font-size: 11px; font-weight: 600; color: rgb(var(--c-ink-warm-900)); text-transform: uppercase; letter-spacing: 0.28em; }
+.section-head .counter { font-family: 'Geist Mono', monospace; font-size: 10px; color: rgb(var(--c-ink-warm-400)); letter-spacing: 0.12em; text-transform: uppercase; }
 
 /* Table header inheritance fix — browsers' user-agent stylesheet sets
    `button { text-transform: none; letter-spacing: normal }` which means
@@ -246,6 +246,8 @@ thead span {
 .dark .bg-white            { background-color: rgb(var(--c-surface) / var(--tw-bg-opacity, 1)); }
 .dark .\!bg-white          { background-color: rgb(var(--c-surface) / 1) !important; }
 .dark .hover\:bg-white:hover { background-color: rgb(var(--c-surface) / 1); }
+.dark .data-\[state\=active\]\:bg-white[data-state=active] { background-color: rgb(var(--c-surface) / 1); }
+.dark .hover\:bg-white\/20:hover { background-color: rgb(var(--c-surface) / 0.20); }
 .dark .bg-white\/10        { background-color: rgb(var(--c-surface) / 0.10); }
 .dark .bg-white\/15        { background-color: rgb(var(--c-surface) / 0.15); }
 .dark .bg-white\/55        { background-color: rgb(var(--c-surface) / 0.55); }
@@ -258,6 +260,24 @@ thead span {
 .dark .border-white        { border-color: rgb(var(--c-surface) / 1); }
 .dark .ring-white          { --tw-ring-color: rgb(var(--c-surface) / 1); }
 /* Images that are logos on white (client / partner marks) get a soft plate instead of inverting. */
+.dark .crd-feature {
+  background:
+    radial-gradient(140% 100% at 100% 0%, rgba(74,150,162,0.14) 0%, transparent 55%),
+    rgb(var(--c-brand-soft));
+  border-color: rgb(var(--c-brand) / 0.25);
+  box-shadow: var(--shadow-card);
+}
+/* Quill (rich-text editor) ships hard-coded #444 icons and a black placeholder. */
+.dark .ql-snow .ql-stroke { stroke: rgb(var(--c-ink-warm-700)); }
+.dark .ql-snow .ql-fill, .dark .ql-snow .ql-stroke.ql-fill { fill: rgb(var(--c-ink-warm-700)); }
+.dark .ql-snow .ql-picker { color: rgb(var(--c-ink-warm-700)); }
+.dark .ql-snow .ql-picker-options { background-color: rgb(var(--c-surface)); }
+.dark .ql-snow.ql-toolbar button:hover .ql-stroke, .dark .ql-snow .ql-toolbar button.ql-active .ql-stroke,
+.dark .ql-snow.ql-toolbar button.ql-active .ql-stroke { stroke: rgb(var(--c-brand)); }
+.dark .ql-snow.ql-toolbar button.ql-active .ql-fill { fill: rgb(var(--c-brand)); }
+.dark .ql-editor.ql-blank::before { color: rgb(var(--c-ink-warm-400)); }
+.dark .ql-snow .ql-tooltip { background-color: rgb(var(--c-surface)); color: rgb(var(--c-ink-warm-900)); border-color: rgb(var(--c-cream-200)); box-shadow: none; }
+.dark .ql-snow .ql-tooltip input[type=text] { background: rgb(var(--c-cream-50)); color: rgb(var(--c-ink-warm-900)); border-color: rgb(var(--c-cream-200)); }
 .dark img[data-logo]       { background: #fff; border-radius: 4px; padding: 2px; }
 
 /* Brand-colored focus state for inputs (and Select/Popover triggers).
@@ -333,12 +353,12 @@ thead span {
 }
 
 .chat-scrollbar::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: rgb(var(--c-gray-300));
   border-radius: 2px;
 }
 
 .chat-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
+  background: rgb(var(--c-gray-400));
 }
 
 /* Message bubble hover effects */
@@ -377,8 +397,8 @@ thead span {
 }
 
 .switch-teal[data-state="unchecked"] {
-  background-color: #e5e7eb !important;
-  border-color: #d1d5db !important;
+  background-color: rgb(var(--c-gray-200)) !important;
+  border-color: rgb(var(--c-gray-300)) !important;
 }
 
 .switch-teal[data-state="checked"]:hover {
@@ -387,8 +407,8 @@ thead span {
 }
 
 .switch-teal[data-state="unchecked"]:hover {
-  background-color: #d1d5db !important;
-  border-color: #c7d2d7 !important;
+  background-color: rgb(var(--c-gray-300)) !important;
+  border-color: rgb(var(--c-gray-300)) !important;
 }
 
 /* Chat scrollbar improvements */

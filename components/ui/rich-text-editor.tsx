@@ -70,14 +70,14 @@ export function RichTextEditor({
         .rich-text-editor .ql-toolbar {
           border-top-left-radius: 0.5rem;
           border-top-right-radius: 0.5rem;
-          background: #f9fafb;
+          background: rgb(var(--c-gray-50));
         }
         .rich-text-editor .ql-editor {
           min-height: 150px;
         }
         .rich-text-editor .ql-container.ql-snow,
         .rich-text-editor .ql-toolbar.ql-snow {
-          border-color: #e5e7eb;
+          border-color: rgb(var(--c-gray-200));
         }
         .rich-text-editor .ql-container:focus-within {
           border-color: #3e8692;

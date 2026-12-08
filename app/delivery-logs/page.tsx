@@ -1345,7 +1345,7 @@ export default function DeliveryLogsPage() {
                 <Label>Date <span className="text-rose-500">*</span></Label>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" className="focus-brand justify-start text-left font-normal" style={{ borderColor: 'var(--hairline)', backgroundColor: 'white', color: form.logged_at ? 'var(--ink)' : 'var(--ink-faint)' }}>
+                    <Button variant="outline" className="focus-brand justify-start text-left font-normal" style={{ borderColor: 'var(--hairline)', backgroundColor: 'var(--surface)', color: form.logged_at ? 'var(--ink)' : 'var(--ink-faint)' }}>
                       <CalendarIcon className="mr-2 h-4 w-4" />
                       {form.logged_at ? formatDate(form.logged_at) : 'Select date'}
                     </Button>

@@ -350,7 +350,7 @@ export function StartClientDialog({ open, onOpenChange, clients, allUsers, onCre
                           className="focus-brand justify-start text-left font-normal focus:ring-2 focus:ring-brand focus:border-brand"
                           style={{
                             borderColor: 'var(--hairline)',
-                            backgroundColor: 'white',
+                            backgroundColor: 'var(--surface)',
                             color: startClientForm.callDate ? 'var(--ink)' : 'var(--ink-faint)'
                           }}
                         >
@@ -423,7 +423,7 @@ export function StartClientDialog({ open, onOpenChange, clients, allUsers, onCre
                           className="focus-brand justify-start text-left font-normal focus:ring-2 focus:ring-brand focus:border-brand"
                           style={{
                             borderColor: 'var(--hairline)',
-                            backgroundColor: 'white',
+                            backgroundColor: 'var(--surface)',
                             color: startClientForm.startDate ? 'var(--ink)' : 'var(--ink-faint)'
                           }}
                         >
@@ -456,7 +456,7 @@ export function StartClientDialog({ open, onOpenChange, clients, allUsers, onCre
                           className="focus-brand justify-start text-left font-normal focus:ring-2 focus:ring-brand focus:border-brand"
                           style={{
                             borderColor: 'var(--hairline)',
-                            backgroundColor: 'white',
+                            backgroundColor: 'var(--surface)',
                             color: startClientForm.endDate ? 'var(--ink)' : 'var(--ink-faint)'
                           }}
                         >
@@ -537,7 +537,7 @@ export function StartClientDialog({ open, onOpenChange, clients, allUsers, onCre
                           className="focus-brand justify-start text-left font-normal focus:ring-2 focus:ring-brand focus:border-brand"
                           style={{
                             borderColor: 'var(--hairline)',
-                            backgroundColor: 'white',
+                            backgroundColor: 'var(--surface)',
                             color: startClientForm.intro_call_date ? 'var(--ink)' : 'var(--ink-faint)'
                           }}
                         >

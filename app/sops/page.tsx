@@ -1396,7 +1396,7 @@ export default function SOPsPage() {
                         min-height: 150px;
                         max-height: 70vh;
                         overflow-y: auto;
-                        border: 1px solid #e5e7eb;
+                        border: 1px solid rgb(var(--c-gray-200));
                         border-radius: 0.375rem;
                         resize: vertical;
                       }
@@ -1404,7 +1404,7 @@ export default function SOPsPage() {
                         position: sticky;
                         top: 0;
                         z-index: 10;
-                        background: white;
+                        background: var(--surface);
                         border-top: none;
                         border-left: none;
                         border-right: none;

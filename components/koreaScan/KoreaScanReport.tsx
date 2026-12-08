@@ -239,7 +239,7 @@ export function KoreaScanReport({ s, preparedFor, audience = 'internal', slides,
       <Slide kicker={k('receipts')} title="The most-read posts" sub="One per channel, in the original Korean." footer={source}>
         <div className="grid gap-3 md:grid-cols-3">
           {s.receipts.map((r) => (
-            <figure key={`${r.channel}${r.date}`} className="flex min-w-0 flex-col rounded-md border bg-white p-4" style={{ borderColor: LINE }}>
+            <figure key={`${r.channel}${r.date}`} className="flex min-w-0 flex-col rounded-md border bg-[#fff] p-4" style={{ borderColor: LINE }}>
               <figcaption className="ks-small flex items-baseline justify-between gap-2" style={{ color: MUTED }}>
                 <span className="truncate font-medium" style={{ color: INK }}>{r.channelTitle ?? r.channel}</span>
                 <span className="shrink-0 tabular-nums">{(r.views ?? 0).toLocaleString('en-US')} views</span>

@@ -598,7 +598,7 @@ export function KolDashboardTableView({
                       <div className="w-full flex items-center h-7 min-h-[28px] justify-start">
                         <Select value={bulkStatus || ''} onValueChange={(value: string) => setBulkStatus(value as CampaignKOLWithDetails['hh_status'] | "") }>
                           <SelectTrigger
-                            className="border-none shadow-none bg-transparent h-7 px-0 py-0 text-xs font-semibold text-black focus:outline-none focus:ring-0 focus:border-none focus-visible:outline-none focus-visible:ring-0 focus-visible:border-none [&>span]:text-xs [&>span]:font-semibold [&>span]:text-black"
+                            className="border-none shadow-none bg-transparent h-7 px-0 py-0 text-xs font-semibold text-ink-warm-900 focus:outline-none focus:ring-0 focus:border-none focus-visible:outline-none focus-visible:ring-0 focus-visible:border-none [&>span]:text-xs [&>span]:font-semibold [&>span]:text-black"
                             style={{ outline: 'none', boxShadow: 'none' }}
                           >
                             <SelectValue placeholder="Select" />
@@ -1247,7 +1247,7 @@ export function KolDashboardTableView({
                                           ))}
                                         </>
                                       ) : (
-                                        <span className="flex items-center text-xs font-semibold text-black">Select</span>
+                                        <span className="flex items-center text-xs font-semibold text-ink-warm-900">Select</span>
                                       )}
                                       <svg className="h-3 w-3 ml-1 flex-shrink-0 text-ink-warm-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -1331,10 +1331,10 @@ export function KolDashboardTableView({
                                       {campaignKOL.master_kol.region ? (
                                         <div className="flex items-center space-x-1">
                                           <span>{getRegionIcon(campaignKOL.master_kol.region).flag}</span>
-                                          <span className="text-xs font-semibold text-black">{campaignKOL.master_kol.region}</span>
+                                          <span className="text-xs font-semibold text-ink-warm-900">{campaignKOL.master_kol.region}</span>
                                         </div>
                                       ) : (
-                                        <span className="flex items-center text-xs font-semibold text-black">Select</span>
+                                        <span className="flex items-center text-xs font-semibold text-ink-warm-900">Select</span>
                                       )}
                                       <svg className="h-3 w-3 ml-1 flex-shrink-0 text-ink-warm-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -1378,7 +1378,7 @@ export function KolDashboardTableView({
                                           ))}
                                         </>
                                       ) : (
-                                        <span className="flex items-center text-xs font-semibold text-black">Select</span>
+                                        <span className="flex items-center text-xs font-semibold text-ink-warm-900">Select</span>
                                       )}
                                       <svg className="h-3 w-3 ml-1 flex-shrink-0 text-ink-warm-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />

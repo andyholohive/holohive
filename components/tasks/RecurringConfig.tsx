@@ -131,7 +131,7 @@ export function RecurringConfigEditor({ value, onChange }: RecurringConfigProps)
             <Button
               variant="outline"
               className="focus-brand justify-start text-left font-normal"
-              style={{ borderColor: 'var(--hairline)', backgroundColor: 'white', color: endDate ? 'var(--ink)' : 'var(--ink-faint)' }}
+              style={{ borderColor: 'var(--hairline)', backgroundColor: 'var(--surface)', color: endDate ? 'var(--ink)' : 'var(--ink-faint)' }}
             >
               <CalendarIcon className="mr-2 h-4 w-4" />
               {endDate ? formatDate(endDate) : 'Select end date'}

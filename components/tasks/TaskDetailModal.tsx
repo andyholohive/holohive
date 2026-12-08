@@ -539,7 +539,7 @@ export function TaskDetailModal({ open, onOpenChange, task, teamMembers, clients
                 min-height: 150px;
                 max-height: 50vh;
                 overflow-y: auto;
-                border: 1px solid #e5e7eb;
+                border: 1px solid rgb(var(--c-gray-200));
                 border-radius: 0.375rem;
                 resize: vertical;
               }
@@ -547,7 +547,7 @@ export function TaskDetailModal({ open, onOpenChange, task, teamMembers, clients
                 position: sticky;
                 top: 0;
                 z-index: 10;
-                background: white;
+                background: var(--surface);
                 border-top: none;
                 border-left: none;
                 border-right: none;
@@ -597,7 +597,7 @@ export function TaskDetailModal({ open, onOpenChange, task, teamMembers, clients
                 <Button
                   variant="outline"
                   className="focus-brand justify-start text-left font-normal"
-                  style={{ borderColor: 'var(--hairline)', backgroundColor: 'white', color: form.due_date ? 'var(--ink)' : 'var(--ink-faint)' }}
+                  style={{ borderColor: 'var(--hairline)', backgroundColor: 'var(--surface)', color: form.due_date ? 'var(--ink)' : 'var(--ink-faint)' }}
                 >
                   <CalendarIcon className="mr-2 h-4 w-4" />
                   {form.due_date ? formatDate(form.due_date) : 'Select date'}
