@@ -2791,6 +2791,14 @@ export default function ClientPortalPage({ params }: { params: { id: string } })
                   const isComplete = ms.status === 'complete';
                   const isActive = ms.status === 'active';
                   const isUpcoming = ms.status === 'upcoming';
+                  // A milestone stays active until every item is done,
+                  // ours included. "Action needed" only when the client
+                  // still has an open task; otherwise the ball is with us
+                  // (Quazo 11/16).
+                  const clientHasOpen = yoursItems.some(i => !i.is_done);
+                  // Nothing to show inside: no client tasks and no status
+                  // note. No chevron, no click.
+                  const canExpand = !isUpcoming && (yoursItems.length > 0 || !!ms.status_message);
 
                   return (
                     <div
@@ -2799,8 +2807,8 @@ export default function ClientPortalPage({ params }: { params: { id: string } })
                     >
                       {/* Header */}
                       <div
-                        className="flex items-center gap-3 px-5 py-4 cursor-pointer"
-                        onClick={() => setExpandedMilestoneId(isExpanded ? null : ms.id)}
+                        className={`flex items-center gap-3 px-5 py-4 ${canExpand ? 'cursor-pointer' : ''}`}
+                        onClick={canExpand ? () => setExpandedMilestoneId(isExpanded ? null : ms.id) : undefined}
                       >
                         {isComplete ? (
                           <div className="w-8 h-8 rounded-full bg-brand flex items-center justify-center flex-shrink-0">
@@ -2819,14 +2827,14 @@ export default function ClientPortalPage({ params }: { params: { id: string } })
                           <p className={`font-semibold ${isUpcoming ? 'text-gray-400' : 'text-gray-900'}`}>{ms.name}</p>
                           {ms.subtitle && <p className={`text-sm ${isUpcoming ? 'text-gray-300' : 'text-gray-500'}`}>{ms.subtitle}</p>}
                         </div>
-                        <span className={`text-xs font-medium px-3 py-1 rounded-full ${isComplete ? 'bg-brand/10 text-brand' : isActive ? 'bg-orange-100 text-orange-700' : 'text-gray-400'}`}>
-                          {isComplete ? 'Complete' : isActive ? 'Action needed' : 'Upcoming'}
+                        <span className={`text-xs font-medium px-3 py-1 rounded-full ${isComplete ? 'bg-brand/10 text-brand' : isActive ? (clientHasOpen ? 'bg-orange-100 text-orange-700' : 'bg-sky-100 text-sky-700') : 'text-gray-400'}`}>
+                          {isComplete ? 'Complete' : isActive ? (clientHasOpen ? 'Action needed' : 'In progress') : 'Upcoming'}
                         </span>
-                        {isUpcoming ? null : isExpanded ? <ChevronUp className="h-5 w-5 text-gray-400" /> : <ChevronDown className="h-5 w-5 text-gray-400" />}
+                        {!canExpand ? null : isExpanded ? <ChevronUp className="h-5 w-5 text-gray-400" /> : <ChevronDown className="h-5 w-5 text-gray-400" />}
                       </div>
 
                       {/* Expanded content */}
-                      {isExpanded && !isUpcoming && (
+                      {isExpanded && canExpand && (
                         <div className="px-5 pb-5 space-y-4 border-t border-gray-100">
                           {/* HHP Onboarding Overhaul Spec § 4 — "Never
                               client-visible: HOLO HIVE internal tasks."

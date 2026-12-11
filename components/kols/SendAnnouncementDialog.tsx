@@ -102,6 +102,11 @@ export function SendAnnouncementDialog({
   const [sending, setSending] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // KOLs brought in by "Add campaign" float to the top of the list so the
+  // picked roster is visible without scrolling (Jdot 12/11). Kept separate
+  // from selectedIds on purpose: ticking a single box must not make rows
+  // jump under the cursor.
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   // [2026-07-06] History tab — past sends with per-KOL receipts.
   const [tab, setTab] = useState<'compose' | 'history'>('compose');
@@ -207,6 +212,7 @@ export function SendAnnouncementDialog({
       setText('');
       setSearch('');
       setSelectedIds(new Set());
+      setPinnedIds(new Set());
       setCampaignPick('');
       setTab('compose');
       setExpandedId(null);
@@ -320,6 +326,7 @@ export function SendAnnouncementDialog({
       for (const id of c.reachableIds) if (!next.has(id)) { next.add(id); added++; }
       return next;
     });
+    setPinnedIds(prev => new Set([...Array.from(prev), ...c.reachableIds]));
     setCampaignPick('');
     toast({
       title: `${c.name} added`,
@@ -330,17 +337,24 @@ export function SendAnnouncementDialog({
       ].filter(Boolean).join(' · '),
     });
   };
+  const ordered = useMemo(() => {
+    if (pinnedIds.size === 0) return reachable;
+    const pinned = reachable.filter(k => pinnedIds.has(k.id));
+    const rest = reachable.filter(k => !pinnedIds.has(k.id));
+    return [...pinned, ...rest];
+  }, [reachable, pinnedIds]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return reachable;
+    if (!q) return ordered;
     // Handle is searchable as well — showing an identifier you cannot then
     // type into the box is half a feature.
-    return reachable.filter(k =>
+    return ordered.filter(k =>
       k.name.toLowerCase().includes(q)
       // Compared bare on both sides, so searching "@raoni" and "raoni" behave
       // the same.
       || bareHandle(identity.get(k.id)?.handle).includes(bareHandle(q)));
-  }, [reachable, search, identity]);
+  }, [ordered, search, identity]);
 
   const selectedCount = selectedIds.size;
   const firstSelectedName = useMemo(() => {
@@ -388,7 +402,7 @@ export function SendAnnouncementDialog({
     });
   };
 
-  const clearAll = () => setSelectedIds(new Set());
+  const clearAll = () => { setSelectedIds(new Set()); setPinnedIds(new Set()); };
 
   const handleSend = async () => {
     const trimmed = text.trim();

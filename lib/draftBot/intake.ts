@@ -156,6 +156,21 @@ async function replyInKolChat(p: { kolChatId: string; kolThreadId: number | null
   });
 }
 
+/**
+ * Chats /draft never answers when no KOL is linked: the review chat itself,
+ * groups flagged internal on /crm/telegram (HH Ops, HQ, APAC, Bug Hunters),
+ * and groups tied to a client or a deal ([Ops] client groups).
+ */
+async function isTeamOrClientChat(sb: any, cfg: { reviewChatId?: string | number | null }, chatId: string): Promise<boolean> {
+  if (cfg.reviewChatId && String(cfg.reviewChatId) === chatId) return true;
+  const { data } = await sb
+    .from('telegram_chats')
+    .select('is_internal, client_id, opportunity_id')
+    .eq('chat_id', chatId)
+    .maybeSingle();
+  return !!(data && (data.is_internal || data.client_id || data.opportunity_id));
+}
+
 export async function handleDraftCommand(sb: any, message: any): Promise<void> {
   const chatId = String(message.chat?.id ?? '');
   if (!chatId) return;
@@ -165,6 +180,9 @@ export async function handleDraftCommand(sb: any, message: any): Promise<void> {
 
   const kol = await resolveKolByChat(sb, chatId);
   if (!kol) {
+    // Staff and client groups are not KOL chats waiting to be linked. Live
+    // mode answered a /draft in HH Ops on 12/02; say nothing there.
+    if (await isTeamOrClientChat(sb, cfg, chatId)) return;
     // The KOL gets the normal receipt; the team is told to link the chat
     // and answer by hand. Nothing is recorded: there is no KOL to file it under.
     await replyInKolChat(where, message.message_id, RECEIPT);
