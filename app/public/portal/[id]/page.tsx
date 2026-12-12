@@ -420,6 +420,10 @@ export default function ClientPortalPage({ params }: { params: { id: string } })
   const [linkedCRMAccount, setLinkedCRMAccount] = useState<{ scope: string | null; closed_at: string | null; qualified_at: string | null; created_at: string } | null>(null);
   const [decisionLog, setDecisionLog] = useState<DecisionLogEntry[]>([]);
   const [weeklyUpdates, setWeeklyUpdates] = useState<WeeklyUpdate[]>([]);
+  // [2026-12-12] Week View spec v19 §9: once the switch is on, the This Week
+  // card is drawn from stations + switched-on rows (server side). null while
+  // off or unknown, so the card keeps today's feed.
+  const [stationWeek, setStationWeek] = useState<Array<{ text: string; date: string | null; status: 'done' | 'pending' }> | null>(null);
   const [showPreviousUpdates, setShowPreviousUpdates] = useState(false);
   const [hasOnboardingResponse, setHasOnboardingResponse] = useState<boolean | null>(null);
   const [onboardingFormSlug, setOnboardingFormSlug] = useState<string | null>(null);
@@ -549,6 +553,7 @@ export default function ClientPortalPage({ params }: { params: { id: string } })
           fetchClientContext(),
           fetchDecisionLog(),
           fetchWeeklyUpdates(),
+          fetchStationWeek(),
           fetchActionItems(),
           fetchMilestones(),
           fetchMindshare(),
@@ -933,6 +938,21 @@ export default function ClientPortalPage({ params }: { params: { id: string } })
       setDecisionLog(decisionLog);
     } catch (err) {
       console.error('Error fetching decision log:', err);
+    }
+  }
+
+  async function fetchStationWeek() {
+    if (!clientId || !email) return;
+    try {
+      const res = await fetch(`/api/public/portal/${encodeURIComponent(idOrSlug)}/this-week`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }), cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      setStationWeek(Array.isArray(json.rows) ? json.rows : null);
+    } catch {
+      /* keep today's card */
     }
   }
 
@@ -1674,6 +1694,15 @@ export default function ClientPortalPage({ params }: { params: { id: string } })
       });
     }
 
+    // [2026-12-12] Switch on: switched-on rows in client wording, done and
+    // coming only (the server already dropped missed, lineup and posts).
+    if (stationWeek) {
+      for (const it of stationWeek.slice(0, 6)) {
+        items.push({ text: it.text, dateLabel: it.date ? fmtDate(it.date + 'T00:00:00') : null, status: it.status });
+      }
+      return items;
+    }
+
     const latest = weeklyUpdates[0] as any;
 
     // 2) Prefer the v2 structured this_week_feed JSONB if present.
@@ -1721,7 +1750,7 @@ export default function ClientPortalPage({ params }: { params: { id: string } })
     //    separate hero element later.
 
     return items;
-  }, [isCampaignLiveMode, activeStats, weeklyUpdates]);
+  }, [isCampaignLiveMode, activeStats, weeklyUpdates, stationWeek]);
   // ──────────────────────────────────────────────────────────────────
 
   // Until the client submits the onboarding form, EVERY content section

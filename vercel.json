@@ -1,6 +1,18 @@
 {
   "crons": [
     {
+      "path": "/api/cron/client-pulse",
+      "schedule": "0 0 * * 1"
+    },
+    {
+      "path": "/api/cron/week-view-day-one",
+      "schedule": "0 0 * * 1-5"
+    },
+    {
+      "path": "/api/cron/week-view-sync",
+      "schedule": "20 * * * *"
+    },
+    {
       "path": "/api/cron/reminders",
       "schedule": "0 9 * * *"
     },

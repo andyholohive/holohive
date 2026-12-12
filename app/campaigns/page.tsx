@@ -25,6 +25,7 @@ import { useToast } from "@/hooks/use-toast";
 import { sanitizeMoneyInput, formatMoneyDisplay } from "@/lib/moneyInput";
 import { ClientService, ClientWithAccess } from "@/lib/clientService";
 import { ShareCampaignDialog } from '@/components/campaign/ShareCampaignDialog';
+import { useWeekViewSwitch } from '@/hooks/useWeekViewSwitch';
 import { AllClientsRollupDialog, type RollupMode } from '@/components/campaign/AllClientsRollupDialog';
 import { CampaignService, CampaignWithDetails } from "@/lib/campaignService";
 import { getCampaignWeekState } from "@/lib/campaignWeekHelpers";
@@ -56,6 +57,7 @@ export default function CampaignsPage() {
   // budget fields are hidden and the campaign is saved with a $0 budget and
   // no allocations for an admin to fill in. See lib/memberAccess.
   const { canSeeMoney, canDeleteClientWork } = useGuestPermissions();
+  const weekViewLive = useWeekViewSwitch();
   const { toast } = useToast();
   const searchParams = useSearchParams();
   const clientIdParam = searchParams.get('clientId');
@@ -660,11 +662,15 @@ export default function CampaignsPage() {
                 one client at a time inside each client's modal; these put the
                 whole book in one place so nobody opens seven clients to find
                 the one unconfirmed week or the campaign that's over budget. */}
+            {/* [2026-12-12, spec v19 §9] At switch-off both buttons move to
+                the Dashboard's This Week view. */}
+            {weekViewLive === false && (
             <Button variant="outline" onClick={() => setRollupMode('lineups')}>
               <ListChecks className="h-4 w-4 mr-2" />
               All Lineups
             </Button>
-            {canSeeMoney && (
+            )}
+            {canSeeMoney && weekViewLive === false && (
               <Button variant="outline" onClick={() => setRollupMode('budgets')}>
                 <Wallet className="h-4 w-4 mr-2" />
                 All Budgets

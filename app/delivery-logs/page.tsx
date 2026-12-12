@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { useGuestPermissions } from '@/hooks/useGuestPermissions';
+import { useWeekViewSwitch } from '@/hooks/useWeekViewSwitch';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -95,6 +96,8 @@ const toLocalDateStr = (d: Date) => {
 };
 
 export default function DeliveryLogsPage() {
+  // [2026-12-12] Week View switch on: entries write themselves, the pending-review queue goes (spec v19 §9).
+  const weekSwitchOn = useWeekViewSwitch() === true;
   const { user } = useAuth();
   // Members edit but do not delete (lib/memberAccess).
   const { canDeleteClientWork } = useGuestPermissions();
@@ -531,7 +534,7 @@ export default function DeliveryLogsPage() {
   // Phase 3: split drafts off the main table same way the per-client
   // page does. The amber section above the table holds drafts; the
   // main table is for confirmed entries only.
-  const pendingReviewEntries = entries.filter(e => e.pending_review === true).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const pendingReviewEntries = weekSwitchOn ? [] : entries.filter(e => e.pending_review === true).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 
   const filtered = entries.filter((e) => {
     if (e.pending_review === true) return false;
@@ -906,7 +909,7 @@ export default function DeliveryLogsPage() {
           <Tabs value={selectedClientId} onValueChange={setSelectedClientId}>
             <TabsList className="bg-cream-100 p-1 h-auto border border-cream-200 flex-wrap">
               {visibleClients.map((client) => {
-                const draftCount = pendingDraftCounts[client.id] || 0;
+                const draftCount = weekSwitchOn ? 0 : pendingDraftCounts[client.id] || 0;
                 return (
                   <TabsTrigger
                     key={client.id}

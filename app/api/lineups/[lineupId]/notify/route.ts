@@ -4,6 +4,7 @@ import { TelegramService } from '@/lib/telegramService';
 import { LineupManagerService } from '@/lib/lineupManagerService';
 import { escapeHtml } from '@/lib/telegramHtml';
 import { getTemplate, renderTemplate } from '@/lib/messageTemplates';
+import { postOrUpdateBrief } from '@/lib/lineupBrief';
 
 export const dynamic = 'force-dynamic';
 
@@ -211,8 +212,13 @@ export async function POST(
         'HTML', // formatter emits HTML with escaped names [spec v19 §11]
         targetThreadId ? parseInt(targetThreadId, 10) : undefined,
       );
+      // [Week View §7a] A brief saved before the confirm posts now; one
+      // already posted is edited and a reply states what changed (a
+      // lineup unlocked, edited and re-confirmed). Never blocks the confirm.
+      const brief = await postOrUpdateBrief(supabase as any, lineupId);
       return NextResponse.json({
         ok: sent,
+        brief,
         target: globalChatId ? 'global' : 'per-campaign',
         // Say so when Telegram refused it; the UI used to show nothing.
         ...(sent ? {} : { error: 'Telegram did not accept the confirmed-lineup post. Check the bot is in the chat and the topic exists.' }),

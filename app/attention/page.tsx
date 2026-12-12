@@ -9,6 +9,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useWeekViewSwitch } from '@/hooks/useWeekViewSwitch';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -55,6 +57,11 @@ function InitialsAvatar({ name, src }: { name: string; src: string | null }) {
 
 export default function AttentionPage() {
   const { toast } = useToast();
+  // [2026-12-12, Week View spec v19 §9] After switch-off Needs Attention is
+  // This Week with "Problems only" on. The sidebar link stays and lands there.
+  const router = useRouter();
+  const switchedOff = useWeekViewSwitch();
+  useEffect(() => { if (switchedOff) router.replace('/dashboard?problems=1'); }, [switchedOff, router]);
   const [items, setItems] = useState<AttentionItem[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');

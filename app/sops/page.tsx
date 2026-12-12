@@ -26,6 +26,7 @@ import { StatusBadge, toneClassName, type BadgeTone } from '@/components/ui/stat
 import { DeliverableWizard } from '@/components/tasks/DeliverableWizard';
 import { DeliverableService } from '@/lib/deliverableService';
 import { RecurringCyclesPanel } from '@/components/sops/RecurringCyclesPanel';
+import { StationSetupsPanel } from '@/components/sops/StationSetupsPanel';
 import dynamic from 'next/dynamic';
 
 // Dynamically import ReactQuill to avoid SSR issues
@@ -845,6 +846,9 @@ export default function SOPsPage() {
         {/* Recurring cycle management — Pause/Resume/Delete auto-generating
             deliverable cycles. Per Bolt 2026-07-15 ("stop function"). */}
         <RecurringCyclesPanel />
+
+        {/* Week View §6: client setup for Stations templates. */}
+        <StationSetupsPanel />
 
         {/* Search and Filters */}
         <div className="flex items-center space-x-4">

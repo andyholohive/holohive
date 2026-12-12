@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { useGuestPermissions } from '@/hooks/useGuestPermissions';
+import { useWeekViewSwitch } from '@/hooks/useWeekViewSwitch';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -98,6 +99,8 @@ const toLocalDateStr = (d: Date) => {
 };
 
 export default function DeliveryLogPage({ params }: { params: { id: string } }) {
+  // [2026-12-12] Week View switch on: entries write themselves, the pending-review queue goes (spec v19 §9).
+  const weekSwitchOn = useWeekViewSwitch() === true;
   const { user } = useAuth();
   // Members edit but do not delete (lib/memberAccess).
   const { canDeleteClientWork } = useGuestPermissions();
@@ -404,7 +407,7 @@ export default function DeliveryLogPage({ params }: { params: { id: string } }) 
   // Phase 3: pending-review drafts live in a separate amber section at
   // the top of the page (see below). The main filtered list excludes
   // them so the confirmed log reads as a clean history.
-  const pendingReviewEntries = entries.filter(e => e.pending_review === true).sort((a, b) => {
+  const pendingReviewEntries = weekSwitchOn ? [] : entries.filter(e => e.pending_review === true).sort((a, b) => {
     // Newest drafts first — the CM usually wants to act on the most
     // recently flipped item.
     return b.updated_at.localeCompare(a.updated_at);

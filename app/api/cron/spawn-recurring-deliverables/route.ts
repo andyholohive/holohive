@@ -1,3 +1,4 @@
+import { isSwitchedOff } from '@/lib/weekViewSwitch';
 import { NextResponse } from 'next/server';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { formatDate } from '@/lib/dateFormat';
@@ -133,6 +134,13 @@ export async function GET(request: Request) {
   };
 
   try {
+    // [Week View §9] After switch-off generated tasks stop: HQ keeps one-off
+    // work only. The rows stay so switch-off can be reversed.
+    if (await isSwitchedOff(supabase)) {
+      await finishRun('completed', { skipped: 'week_view_switchoff is on, generated tasks stopped' });
+      return NextResponse.json({ skipped: 'week_view_switchoff' });
+    }
+
     // ── Pull active recurring deliverables ─────────────────────────
     // Index `idx_recurring_deliverables_active_ready` covers this lookup.
     const { data: rows, error: loadErr } = await (supabase as any)
@@ -145,7 +153,18 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: loadErr.message }, { status: 500 });
     }
 
-    const recurring = ((rows ?? []) as RecurringRow[]);
+    // [Week View §7b] A Stations template is read from records and shown on
+    // the Week view; it never generates tasks. Drop those bindings here.
+    const templateIds = [...new Set(((rows ?? []) as RecurringRow[]).map(r => r.template_id))];
+    const { data: stationTemplates } = templateIds.length
+      ? await (supabase as any)
+          .from('deliverable_templates')
+          .select('id')
+          .in('id', templateIds)
+          .eq('run_mode', 'stations')
+      : { data: [] };
+    const stationIds = new Set(((stationTemplates ?? []) as Array<{ id: string }>).map(t => t.id));
+    const recurring = ((rows ?? []) as RecurringRow[]).filter(r => !stationIds.has(r.template_id));
 
     // System user for created_by audit trail. Falls back to Andy
     // (super_admin) so the row always has an owner for joins.

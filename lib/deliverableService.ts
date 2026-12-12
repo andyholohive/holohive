@@ -16,6 +16,9 @@ export type DeliverableTemplate = {
   color: string;
   is_active: boolean;
   version: number;
+  /** [Week View §7b] 'stations': read from records, nothing generated.
+   *  'tasks': generates HQ tasks when run, as before. Never both. */
+  run_mode?: 'tasks' | 'stations';
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -39,7 +42,27 @@ export type DeliverableTemplateStep = {
   /** Per-step override of the global role owner. NULL = follow
    *  the role. [2026-08-06] */
   default_assignee_id: string | null;
+} & Partial<StationFields>;
+
+/** Station fields on a step row (Week View spec v19 §4, §7b). Null on Tasks templates. */
+export type StationFields = {
+  due_kind: 'day' | 'all_week' | 'date' | null;
+  /** 'day': days after the week's Monday (0 = Mon, 7 = the following Mon). */
+  due_day: number | null;
+  /** 'all_week': needs-attention flag from this day. */
+  check_from_day: number | null;
+  proof_type: ProofType | null;
+  proof_config: Record<string, unknown>;
+  reads_week: 'this' | 'next';
+  client_visibility: 'internal' | 'client' | 'locked';
+  client_label: string | null;
+  in_scorecard: boolean;
+  skip_last_week: boolean;
 };
+
+export type ProofType =
+  | 'record_status' | 'field_edited' | 'brief_saved' | 'file_shared'
+  | 'call_note_saved' | 'count_entered' | 'marked_done';
 
 /** Who a step lands on before the wizard's run-time picker touches it. */
 export function resolveStepOwner(
@@ -107,12 +130,15 @@ export class DeliverableService {
 
   // ---- Templates ----
 
+  /** Templates that can be RUN (wizard, SOPs). Stations templates are
+   *  excluded: they are read from records, never run. [Week View §7b] */
   static async getTemplates(): Promise<DeliverableTemplate[]> {
     try {
       const { data, error } = await supabase
         .from('deliverable_templates')
         .select('*')
         .eq('is_active', true)
+        .neq('run_mode', 'stations')
         .order('name');
 
       if (error) throw error;
@@ -121,6 +147,41 @@ export class DeliverableService {
       console.error('Error fetching deliverable templates:', error);
       throw error;
     }
+  }
+
+  /** Templates page: every active template plus every Stations template
+   *  (Stations templates stay inactive until Week View ships, so the old
+   *  app can't run them). */
+  static async getTemplatesForEditor(): Promise<DeliverableTemplate[]> {
+    const { data, error } = await (supabase as any)
+      .from('deliverable_templates')
+      .select('*')
+      .or('is_active.eq.true,run_mode.eq.stations')
+      .order('name');
+    if (error) throw error;
+    return (data as DeliverableTemplate[]) || [];
+  }
+
+  /** template_id -> client names using it ("Used by" chips). Counts live
+   *  recurring task cycles and client station setups. */
+  static async getTemplateUsage(): Promise<Record<string, string[]>> {
+    const [rec, st] = await Promise.all([
+      (supabase as any).from('recurring_deliverables')
+        .select('template_id, active, client:clients!inner(name, is_active, archived_at)')
+        .eq('active', true).eq('client.is_active', true).is('client.archived_at', null),
+      (supabase as any).from('client_station_setups')
+        .select('template_id, active, client:clients!inner(name, is_active, archived_at)')
+        .eq('active', true).eq('client.is_active', true).is('client.archived_at', null),
+    ]);
+    const out: Record<string, string[]> = {};
+    for (const r of [...((rec.data ?? []) as any[]), ...((st.data ?? []) as any[])]) {
+      const name = r.client?.name;
+      if (!name) continue;
+      (out[r.template_id] ??= []);
+      if (!out[r.template_id].includes(name)) out[r.template_id].push(name);
+    }
+    for (const k of Object.keys(out)) out[k].sort();
+    return out;
   }
 
   /**

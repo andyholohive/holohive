@@ -29,6 +29,8 @@ export interface ClientDashboardData {
     angles: Array<{ name: string; slots: Array<{ kol: string; status: string }> }>;
     previous: { weekNumber: number; angles: Array<{ name: string; slots: Array<{ kol: string; status: string }> }> } | null;
   } | null;
+  /** False when the client's active station template has no lineup station (e.g. a pilot): no "set one up" reminder. */
+  expectsLineup?: boolean;
   /** Where the client sits among every project Korea Signal tracks in Korean Telegram. */
   placement: Placement | null;
   /** 12 weeks of rolling share + momentum for the client and its peers (position map, rank race). */
@@ -252,6 +254,12 @@ export async function loadClientDashboard(db: SupabaseClient, clientId: string):
 
     return lineup;
   })();
+  const expectsLineupTask = (async (): Promise<boolean> => {
+    const { data: setup } = await sb.from('client_station_setups').select('template_id').eq('client_id', clientId).eq('active', true).limit(1).maybeSingle();
+    if (!setup?.template_id) return true; // not on stations: keep today's reminder
+    const { data: steps } = await sb.from('deliverable_template_steps').select('proof_type, proof_config').eq('template_id', setup.template_id);
+    return ((steps ?? []) as any[]).some((st) => st.proof_type === 'record_status' && st.proof_config?.record === 'lineup_slots');
+  })().catch(() => true);
   const positionTask = loadPosition(db, clientId, campIds);
   const journeyTask = (async (): Promise<ClientDashboardData['journey']> => {
   // ── Journey: every lineup week, the best week, the top post, KR listings ──
@@ -321,11 +329,11 @@ export async function loadClientDashboard(db: SupabaseClient, clientId: string):
   };
   })();
   // The sections above are independent; run them together.
-  const [sentiment, market, buzz, lineup, { placement, position, channels }, spend, benchmarks, journey] = await Promise.all([sentimentTask, marketTask, buzzTask, lineupTask, positionTask, spendTask, benchTask, journeyTask]);
+  const [sentiment, market, buzz, lineup, { placement, position, channels }, spend, benchmarks, journey, expectsLineup] = await Promise.all([sentimentTask, marketTask, buzzTask, lineupTask, positionTask, spendTask, benchTask, journeyTask, expectsLineupTask]);
   return {
     client: { id: client.id, name: client.name, logoUrl: client.logo_url ?? null, isActive: !!client.is_active },
     campaigns: camps.map((c) => ({ id: c.id, name: c.name, status: c.status ?? null })),
     week, startDate,
-    totals, weekly, creators, sentiment, market, buzz, lineup, placement, position, channels, journey, spend, benchmarks,
+    totals, weekly, creators, sentiment, market, buzz, lineup, expectsLineup, placement, position, channels, journey, spend, benchmarks,
   };
 }

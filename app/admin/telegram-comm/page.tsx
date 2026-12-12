@@ -39,6 +39,7 @@ import { useConfirm } from '@/contexts/ConfirmContext';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { ChatThreadPicker } from '@/components/telegram/ChatThreadPicker';
+import { ClientPulseSettings, PULSE_MODE_TONE } from '@/components/telegram/ClientPulseSettings';
 import { MessageTemplateEditor } from '@/components/telegram/MessageTemplateEditor';
 
 type UserRow = {
@@ -585,6 +586,9 @@ export default function LineupSettingsPage() {
       {/* ─── KR Signal listing digest editor [2026-09-14] ─── */}
       <KrSignalDigestSection />
 
+      {/* ─── Client Pulse weekly digest [2026-12-12] ─── */}
+      <ClientPulseSection />
+
       {/* ─── Document Portal Alerts section [2026-07-17] ─── */}
       <DocumentPortalAlertsSection />
 
@@ -610,6 +614,28 @@ export default function LineupSettingsPage() {
  * written. The editor itself lives in its own component — this page is already
  * well past the size where adding to it is free.
  */
+/**
+ * ClientPulseSection — weekly internal digest of what happened around each
+ * client (own X, announcement channel, blog, KR community). [2026-12-12]
+ */
+function ClientPulseSection() {
+  const [mode, setMode] = useState<'off' | 'preview' | 'live' | null>(null);
+  return (
+    <CollapsibleSection
+      icon={Radio}
+      title="Client Pulse"
+      badge={mode ? <StatusBadge tone={PULSE_MODE_TONE[mode]} size="sm"><span className="capitalize">{mode}</span></StatusBadge> : null}
+      subtitle={<>Monday digest of what each client shipped, what the Korean community said, and what to watch. Internal only.</>}
+    >
+      <WhenItSends>
+        Monday 00:00 UTC (09:00 KST), covering the week before. Claude picks
+        and ranks the items; every line links to the post it came from.
+      </WhenItSends>
+      <ClientPulseSettings onModeLoaded={setMode} />
+    </CollapsibleSection>
+  );
+}
+
 function KrSignalDigestSection() {
   return (
     <CollapsibleSection

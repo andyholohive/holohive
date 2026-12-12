@@ -24,6 +24,7 @@ import { formatDate } from '@/lib/dateFormat';
 import { lineupSetupDeadline, deadlineLabel, addWeeks } from '@/lib/lineupDeadline';
 import { loadClientDashboard } from '@/lib/clientDashboard';
 import { computeMomentum } from '@/lib/clientMomentum';
+import { isSwitchedOff } from '@/lib/weekViewSwitch';
 
 export type AttentionSeverity = 'urgent' | 'soon' | 'fyi';
 export type AttentionKind = 'engagement' | 'lineup' | 'slots' | 'delivery' | 'report' | 'momentum';
@@ -180,8 +181,10 @@ export async function loadAttention(db: SupabaseClient): Promise<AttentionItem[]
   }
 
   // ── Delivery-log drafts ────────────────────────────────────────────
+  // Week View switch on: the log writes itself and the draft queue goes (spec v19 §9).
   const draftsBy = new Map<string, { n: number; oldest: string }>();
-  for (const d of (drafts ?? []) as any[]) {
+  const draftList = (await isSwitchedOff(sb)) ? [] : (drafts ?? []);
+  for (const d of draftList as any[]) {
     const v = draftsBy.get(d.client_id) ?? { n: 0, oldest: d.created_at };
     v.n++; if (d.created_at < v.oldest) v.oldest = d.created_at;
     draftsBy.set(d.client_id, v);

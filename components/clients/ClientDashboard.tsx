@@ -424,7 +424,7 @@ function ThisWeek({ d }: { d: ClientDashboardData }) {
         </div>
       ) : (
         <div className="flex-1">
-          <Empty icon={CalendarClock} title="No lineup this week" description="Set next week's up from the campaign's Lineups tab by Friday (Korea time)." />
+          <Empty icon={CalendarClock} title="No lineup this week" description={d.expectsLineup === false ? "This client's plan has no lineup." : "Set next week's up from the campaign's Lineups tab by Friday (Korea time)."} />
         </div>
       )}
       {l?.previous && (

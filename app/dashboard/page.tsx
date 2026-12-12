@@ -1,88 +1,79 @@
 'use client';
 
 /**
- * /dashboard — Priority Dashboard v2 (single-pane accountability system)
+ * /dashboard — Team Dashboard.
  *
- * Four layers as of 2026-06-03:
- *   0. My Work             — "what do I owe today?" (personal scope, was /tasks/my-dashboard)
- *   1. Internal Success    — "are we executing?"
- *   2. Client Success      — "are clients getting results?"
- *   3. Renewals & Pipeline — renewals queue + sales pipeline snapshot
- *      (renamed from "Lead Success" per Jdot 2026-06-01)
+ * [2026-12-12, Week View spec v19 §8] Two tabs:
+ *   • This Week  — one table, one row per client, drawn from station records
+ *                  (ThisWeekTab → /api/week-view). Everyone.
+ *   • Leadership — what the old Internal Success, Client Success and
+ *                  Renewals & Pipeline tabs held, rebuilt to mock v3 in
+ *                  LeadershipTab. Jdot, Yano and Andy only
+ *                  (app_settings.leadership_user_ids), enforced on the
+ *                  /api/dashboard/v2/internal and /renewals-pipeline routes.
  *
- * My Work was merged in 2026-06-03 — the old /tasks/my-dashboard sub-route
- * now redirects to /dashboard?tab=my-work. Rationale: most users open
- * the dashboard in the morning to check what they owe before zooming
- * out to team status, so putting personal scope first makes the page
- * the actual daily landing.
+ * My Work goes: the Me switch on This Week does its job. Old ?tab= values
+ * (my-work, internal, client, renewals-pipeline) still resolve, so bookmarks
+ * and the /tasks/my-dashboard redirect keep working.
  *
- * Tabs 1-3 each call their dedicated /api/dashboard/v2/* endpoint with
- * a 60s in-memory cache on the server. Tab 0 (MyWork) pulls from
- * TaskService directly (small, per-user, no shared cache needed).
- *
- * The old LLM-snapshot dashboard was retired 2026-06-15 (route,
- * crons, and dashboard_snapshots/dashboard_self_reports/daily_standups
- * tables all dropped — see HHP Team Dashboard v2 spec § APPENDIX).
+ * ?problems=1 opens This Week with "Problems only" on (the Needs Attention
+ * landing, spec §9).
  */
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Activity } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/ui/page-header';
-import MyWorkTab from './_tabs/MyWorkTab';
-import InternalTab from './_tabs/InternalTab';
-import ClientTab from './_tabs/ClientTab';
-import RenewalsPipelineTab from './_tabs/RenewalsPipelineTab';
+import ThisWeekTab from './_tabs/ThisWeekTab';
+import LeadershipTab, { type ScorecardData } from './_tabs/LeadershipTab';
 
-type Layer = 'my-work' | 'internal' | 'client' | 'renewals-pipeline';
-const VALID_LAYERS: readonly Layer[] = ['my-work', 'internal', 'client', 'renewals-pipeline'] as const;
-const isValidLayer = (s: string | null): s is Layer => !!s && (VALID_LAYERS as readonly string[]).includes(s);
+type Layer = 'this-week' | 'leadership';
+const LEGACY: Record<string, Layer> = {
+  'my-work': 'this-week',
+  internal: 'leadership',
+  client: 'leadership',
+  'renewals-pipeline': 'leadership',
+};
+const resolveLayer = (s: string | null): Layer | null =>
+  s === 'this-week' || s === 'leadership' ? s : (s && LEGACY[s]) || null;
 
 const STORAGE_KEY = 'dashboard:last-tab';
-const DEFAULT_LAYER: Layer = 'my-work';
+const TRIGGER = 'data-[state=active]:bg-white data-[state=active]:text-ink-warm-900 data-[state=active]:shadow-card text-sm font-medium px-4 py-2 text-ink-warm-500';
 
-export default function DashboardPage() {
+function DashboardInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [layer, setLayer] = useState<Layer>('this-week');
+  const [canLead, setCanLead] = useState(false);
+  const [scorecards, setScorecards] = useState<ScorecardData>(null);
+  const problemsOnly = searchParams.get('problems') === '1';
 
-  // Resolve the initial tab: URL param > localStorage > default ("my-work").
-  // SSR-safe: we render the default on the first paint and reconcile in a
-  // post-mount effect so hydration matches.
-  const [layer, setLayer] = useState<Layer>(DEFAULT_LAYER);
-
-  // On mount, prefer ?tab= (e.g. coming from a deep link or the
-  // /tasks/my-dashboard redirect). Fall back to the last-selected
-  // tab stored in localStorage.
   useEffect(() => {
-    const urlTab = searchParams.get('tab');
-    if (isValidLayer(urlTab)) {
-      setLayer(urlTab);
-      return;
-    }
+    const fromUrl = resolveLayer(searchParams.get('tab'));
+    if (fromUrl) { setLayer(fromUrl); return; }
     if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (isValidLayer(saved)) setLayer(saved);
+      const saved = resolveLayer(window.localStorage.getItem(STORAGE_KEY));
+      if (saved) setLayer(saved);
     }
-    // searchParams is intentionally re-read once on mount; we don't want
-    // to re-resolve every time the URL changes since the user clicking a
-    // tab inside the page also updates ?tab=, which would otherwise
-    // create a sync loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Persist the selected tab + reflect it in the URL so the page is
-  // shareable / bookmarkable at the per-tab level. Uses replace (not
-  // push) so the back button doesn't accumulate one entry per tab
-  // click.
+  // Someone without leadership access who lands on it (old bookmark) goes
+  // back to This Week once the week view reports access.
+  const onLeadership = useCallback((can: boolean) => {
+    setCanLead(can);
+    if (!can) setLayer(l => (l === 'leadership' ? 'this-week' : l));
+  }, []);
+
   const handleLayerChange = (next: string) => {
-    if (!isValidLayer(next)) return;
-    setLayer(next);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    }
+    const l = resolveLayer(next);
+    if (!l) return;
+    setLayer(l);
+    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_KEY, l);
     const params = new URLSearchParams(searchParams.toString());
-    params.set('tab', next);
+    params.set('tab', l);
+    params.delete('problems');
     router.replace(`/dashboard?${params.toString()}`, { scroll: false });
   };
 
@@ -91,66 +82,36 @@ export default function DashboardPage() {
       <PageHeader
         icon={Activity}
         title="Team Dashboard"
-        subtitle="Real-time view of what's happening, what's at risk, and what's next."
+        subtitle="This week across every client: what's done, what's due, and what was missed."
         kicker="Pinned · Dashboard"
         kickerDot="amber"
       />
 
       <Tabs value={layer} onValueChange={handleLayerChange} className="space-y-4">
         <TabsList className="bg-cream-100 p-1 h-auto border border-cream-200 flex-wrap">
-          {/* My Work — personal scope, ICs' daily landing. Sits first
-              so the page opens to "what do I owe?" by default. */}
-          <TabsTrigger
-            value="my-work"
-            className="data-[state=active]:bg-white data-[state=active]:text-ink-warm-900 data-[state=active]:shadow-card text-sm font-medium px-4 py-2 text-ink-warm-500"
-          >
-            <span className="hidden sm:inline">My Work</span>
-            <span className="sm:hidden">Me</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="internal"
-            className="data-[state=active]:bg-white data-[state=active]:text-ink-warm-900 data-[state=active]:shadow-card text-sm font-medium px-4 py-2 text-ink-warm-500"
-          >
-            <span className="hidden sm:inline">Internal Success</span>
-            <span className="sm:hidden">Internal</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="client"
-            className="data-[state=active]:bg-white data-[state=active]:text-ink-warm-900 data-[state=active]:shadow-card text-sm font-medium px-4 py-2 text-ink-warm-500"
-          >
-            <span className="hidden sm:inline">Client Success</span>
-            <span className="sm:hidden">Clients</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="renewals-pipeline"
-            className="data-[state=active]:bg-white data-[state=active]:text-ink-warm-900 data-[state=active]:shadow-card text-sm font-medium px-4 py-2 text-ink-warm-500"
-          >
-            <span className="hidden sm:inline">Renewals &amp; Pipeline</span>
-            <span className="sm:hidden">Renewals</span>
-          </TabsTrigger>
+          <TabsTrigger value="this-week" className={TRIGGER}>This Week</TabsTrigger>
+          {canLead && <TabsTrigger value="leadership" className={TRIGGER}>Leadership</TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="my-work" className="mt-0">
-          <Suspense fallback={null}>
-            <MyWorkTab />
-          </Suspense>
-        </TabsContent>
-        <TabsContent value="internal" className="mt-0">
-          <Suspense fallback={null}>
-            <InternalTab />
-          </Suspense>
-        </TabsContent>
-        <TabsContent value="client" className="mt-0">
-          <Suspense fallback={null}>
-            <ClientTab />
-          </Suspense>
-        </TabsContent>
-        <TabsContent value="renewals-pipeline" className="mt-0">
-          <Suspense fallback={null}>
-            <RenewalsPipelineTab />
-          </Suspense>
-        </TabsContent>
+        {/* This Week stays mounted so it can report leadership access even
+            while the Leadership tab is showing. */}
+        <div className={layer === 'this-week' ? '' : 'hidden'}>
+          <ThisWeekTab onLeadership={onLeadership} onScorecards={setScorecards} problemsOnlyDefault={problemsOnly} />
+        </div>
+        {canLead && (
+          <TabsContent value="leadership" className="mt-0">
+            <LeadershipTab scorecards={scorecards} />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={null}>
+      <DashboardInner />
+    </Suspense>
   );
 }

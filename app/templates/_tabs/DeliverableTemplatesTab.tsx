@@ -35,6 +35,8 @@ import {
   resolveStepOwner,
 } from '@/lib/deliverableService';
 import { TASK_TYPES } from '@/lib/taskTypes';
+import { StationStepFields, stationDueLabel, PROOF_LABEL, EMPTY_STATION_FORM, type StationForm } from '@/components/templates/StationFields';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { UserService } from '@/lib/userService';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -313,8 +315,10 @@ function CycleDayGrid({ dayOffset, onPick, siblings }: {
   );
 }
 
-function SortableStepRow({ step, ownerName, isOverride, onEdit, onDelete }: {
+function SortableStepRow({ step, ownerName, isOverride, onEdit, onDelete, station = false }: {
   step: DeliverableTemplateStep;
+  /** Row belongs to a Stations template: show due + proof, not run-day. */
+  station?: boolean;
   /** Resolved owner (step override, else the template's role default). */
   ownerName: string | null;
   /** True when the step names someone directly, rather than following its role. */
@@ -345,12 +349,20 @@ function SortableStepRow({ step, ownerName, isOverride, onEdit, onDelete }: {
             inside one week — 40 of 121 steps run past day 6 (Client
             Onboarding reaches day 38) and fell through to a bare "+38d".
             day_offset is days-from-run-start, so say that. */}
+        {station ? (
+          <span className="text-[10px] text-ink-warm-400" title={step.proof_type ? PROOF_LABEL[step.proof_type] : undefined}>
+            {stationDueLabel(step as any)}
+            {step.reads_week === 'next' ? ' · reads next week' : ''}
+            {step.client_visibility && step.client_visibility !== 'internal' ? ' · client sees' : ''}
+          </span>
+        ) : (
         <span
           className="text-[10px] text-ink-warm-400"
           title={`Due ${step.day_offset ?? 0} day${(step.day_offset ?? 0) === 1 ? '' : 's'} after the run starts`}
         >
           Day {step.day_offset ?? 0}
         </span>
+        )}
         {step.is_blocking && <Badge className="text-[10px] bg-amber-100 text-amber-700 border-0 hover:bg-amber-100">Blocking</Badge>}
         {/* Who this lands on. The dot marks a step-level override so you can
             see at a glance which steps don't follow their role. */}
@@ -412,7 +424,7 @@ export default function DeliverableTemplatesTab() {
 
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<DeliverableTemplate | null>(null);
-  const [editForm, setEditForm] = useState({ name: '', slug: '', description: '', category: 'client', icon: 'ClipboardList', color: 'rgb(var(--c-brand))' });
+  const [editForm, setEditForm] = useState({ name: '', slug: '', description: '', category: 'client', icon: 'ClipboardList', color: 'rgb(var(--c-brand))', run_mode: 'tasks' as 'tasks' | 'stations' });
 
   const [stepDialogOpen, setStepDialogOpen] = useState(false);
   const [editingStep, setEditingStep] = useState<DeliverableTemplateStep | null>(null);
@@ -434,6 +446,10 @@ export default function DeliverableTemplatesTab() {
     checklist_items: '', default_assignee_id: '' as string,
   });
   const [stepTemplateId, setStepTemplateId] = useState('');
+  // [Week View §7b] Station fields for the step being edited, and which
+  // clients use each template ("Used by" chips).
+  const [stationForm, setStationForm] = useState<StationForm>(EMPTY_STATION_FORM);
+  const [usage, setUsage] = useState<Record<string, string[]>>({});
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -564,8 +580,12 @@ export default function DeliverableTemplatesTab() {
   const loadTemplates = async () => {
     setLoading(true);
     try {
-      const data = await DeliverableService.getTemplates();
+      const [data, used] = await Promise.all([
+        DeliverableService.getTemplatesForEditor(),
+        DeliverableService.getTemplateUsage().catch(() => ({} as Record<string, string[]>)),
+      ]);
       setTemplates(data);
+      setUsage(used);
     } catch (err) {
       toast({ title: 'Load failed', description: err instanceof Error ? err.message : 'Failed to load templates', variant: 'destructive' });
     } finally {
@@ -613,10 +633,10 @@ export default function DeliverableTemplatesTab() {
   const openEditTemplate = (t?: DeliverableTemplate) => {
     if (t) {
       setEditingTemplate(t);
-      setEditForm({ name: t.name, slug: t.slug, description: t.description || '', category: t.category, icon: t.icon, color: t.color });
+      setEditForm({ name: t.name, slug: t.slug, description: t.description || '', category: t.category, icon: t.icon, color: t.color, run_mode: t.run_mode ?? 'tasks' });
     } else {
       setEditingTemplate(null);
-      setEditForm({ name: '', slug: '', description: '', category: 'client', icon: 'ClipboardList', color: 'rgb(var(--c-brand))' });
+      setEditForm({ name: '', slug: '', description: '', category: 'client', icon: 'ClipboardList', color: 'rgb(var(--c-brand))', run_mode: 'tasks' });
     }
     setEditDialogOpen(true);
   };
@@ -699,7 +719,15 @@ export default function DeliverableTemplatesTab() {
         checklist_items: items.join('\n'),
         default_assignee_id: step.default_assignee_id ?? '',
       });
+      setStationForm({
+        due_kind: step.due_kind ?? 'day', due_day: step.due_day ?? 0, check_from_day: step.check_from_day ?? null,
+        proof_type: step.proof_type ?? 'marked_done', reads_week: step.reads_week ?? 'this',
+        client_visibility: step.client_visibility ?? 'internal', client_label: step.client_label ?? null,
+        in_scorecard: step.in_scorecard ?? true, skip_last_week: step.skip_last_week ?? false,
+        day_offset: step.day_offset ?? 0,
+      });
     } else {
+      setStationForm(EMPTY_STATION_FORM);
       setEditingStep(null);
       setStepForm({
         step_name: '', description: '', default_role: '', role_label: '',
@@ -710,7 +738,14 @@ export default function DeliverableTemplatesTab() {
     setStepDialogOpen(true);
   };
 
+  const isStationsTemplate = (templateId: string) =>
+    templates.find(t => t.id === templateId)?.run_mode === 'stations';
+
   const handleSaveStep = async () => {
+    if (!stepForm.step_name.trim()) {
+      toast({ title: 'Name required', description: 'Give the step a name.', variant: 'destructive' });
+      return;
+    }
     const checklistArr = stepForm.checklist_items
       .split('\n')
       .map(s => s.trim())
@@ -724,6 +759,16 @@ export default function DeliverableTemplatesTab() {
       default_assignee_id: stepForm.default_assignee_id || null,
       template_id: stepTemplateId,
       step_order: editingStep?.step_order ?? ((steps[stepTemplateId]?.length || 0) + 1),
+      // Stations carry their own due + proof; the task-only fields keep their
+      // defaults so the row stays valid if the template is ever switched.
+      ...(isStationsTemplate(stepTemplateId) ? {
+        ...stationForm,
+        due_day: stationForm.due_kind === 'day' ? (stationForm.due_day ?? 0) : null,
+        check_from_day: stationForm.due_kind === 'all_week' ? (stationForm.check_from_day ?? 2) : null,
+        day_offset: stationForm.due_kind === 'date' ? stationForm.day_offset : (stationForm.due_kind === 'day' ? (stationForm.due_day ?? 0) : 0),
+        client_label: stationForm.client_visibility === 'internal' ? null : stationForm.client_label,
+        checklist_items: [], is_blocking: false,
+      } : {}),
     };
 
     try {
@@ -887,6 +932,20 @@ export default function DeliverableTemplatesTab() {
                         )}
                       </div>
                       <Badge variant="outline" className="text-[10px] ml-2 capitalize shrink-0">{t.category}</Badge>
+                      {/* [Week View §7b] A template runs as Stations or as Tasks, never both. */}
+                      <StatusBadge tone={t.run_mode === 'stations' ? 'brand' : 'neutral'} size="sm" className="shrink-0">
+                        {t.run_mode === 'stations' ? 'Stations' : 'Tasks'}
+                      </StatusBadge>
+                      {t.run_mode === 'stations' && !t.is_active && (
+                        <StatusBadge tone="warning" size="sm" className="shrink-0">Not live</StatusBadge>
+                      )}
+                      <span className="hidden md:inline-flex items-center gap-1 min-w-0 truncate text-[11px] text-ink-warm-500">
+                        {(usage[t.id] ?? []).length > 0 ? (
+                          <>Used by {(usage[t.id] ?? []).slice(0, 4).map(n => (
+                            <span key={n} className="px-1.5 py-0.5 rounded bg-cream-100 text-ink-warm-700">{n}</span>
+                          ))}{(usage[t.id] ?? []).length > 4 ? ` +${(usage[t.id] ?? []).length - 4}` : ''}</>
+                        ) : <span className="text-ink-warm-400">Not used</span>}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                       <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEditTemplate(t)} aria-label="Edit template">
@@ -919,6 +978,7 @@ export default function DeliverableTemplatesTab() {
                                   isOverride={!!s.default_assignee_id}
                                   onEdit={() => openEditStep(t.id, s)}
                                   onDelete={() => handleDeleteStep(s, t.id)}
+                                  station={t.run_mode === 'stations'}
                                 />
                               ))}
                             </div>
@@ -969,6 +1029,25 @@ export default function DeliverableTemplatesTab() {
               <Label className="text-xs">Description</Label>
               <Input className="focus-brand" value={editForm.description} onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))} />
             </div>
+            {/* [Week View §7b] Stations or Tasks, never both. Locked once the
+                template is in use or has steps: flipping it would change what
+                every client using it gets mid-term. */}
+            {(() => {
+              const locked = !!editingTemplate && (((usage[editingTemplate.id] ?? []).length > 0) || ((steps[editingTemplate.id] ?? []).length > 0));
+              return (
+                <div className="space-y-1">
+                  <Label className="text-xs">Runs as</Label>
+                  <Select value={editForm.run_mode} disabled={locked} onValueChange={v => setEditForm(f => ({ ...f, run_mode: v as 'tasks' | 'stations' }))}>
+                    <SelectTrigger className="h-9 focus-brand"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="tasks">Tasks: generates HQ tasks when run</SelectItem>
+                      <SelectItem value="stations">Stations: read from records, nothing generated</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {locked && <p className="text-[10px] text-ink-warm-400">Locked: this template already has steps or clients.</p>}
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Category</Label>
@@ -1145,6 +1224,7 @@ export default function DeliverableTemplatesTab() {
                     : 'No role — this step spawns unassigned by default.'}
                 </p>
               </div>
+              {!isStationsTemplate(stepTemplateId) && (<>
               {/* [2026-08-06 per Andy] Was a free-text Input, which is how
                   'Client SOP' and 'Internal' drifted in alongside the eight
                   canonical types. Dropdown now, but the options union in
@@ -1162,6 +1242,7 @@ export default function DeliverableTemplatesTab() {
                   </SelectContent>
                 </Select>
               </div>
+              </>)}
             </div>
             {/* [2026-08-06 per Andy] Per-step override. Default is "follow the
                 role", so the common case needs no decision here — you only
@@ -1198,6 +1279,9 @@ export default function DeliverableTemplatesTab() {
                 role owners live behind <span className="text-ink-warm-500">Assign</span> on the template row.
               </p>
             </div>
+            {isStationsTemplate(stepTemplateId) ? (
+              <StationStepFields value={stationForm} onChange={setStationForm} />
+            ) : (<>
             {/* [2026-08-06 per Andy] Offset model. Was a Mon–Sun Select, which
                 could only express days 0–6 — the 40 steps that run past a week
                 (Client Onboarding reaches day 38) rendered blank and couldn't
@@ -1253,6 +1337,7 @@ export default function DeliverableTemplatesTab() {
                 placeholder="Check item 1&#10;Check item 2"
               />
             </div>
+            </>)}
           </div>
           <DialogFooter className="border-t border-cream-100 pt-3 mt-0">
             <Button variant="outline" size="sm" onClick={() => setStepDialogOpen(false)}>Cancel</Button>

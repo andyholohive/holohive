@@ -44,6 +44,9 @@ export const maxDuration = 60;
 // (24 expected, 120 = 5× threshold).
 const EXPECTED_DAILY_MAX: Record<string, number> = {
   KOREAN_EXCHANGES: 24,        // hourly
+  CLIENT_PULSE: 1,                  // Monday — weekly internal client digest (off until client_pulse_mode set)
+  WEEK_VIEW_DAY_ONE: 1,             // weekdays 09:00 KST — Week view day-one missed DM (off until day_one_alert_mode set)
+  WEEK_VIEW_SYNC: 24,               // hourly :20 — Week view delivery-log sync (no-op until week_view_switchoff on)
   REPOST_DEAL_EXPIRY: 24,      // hourly — closes deals past closes_at (Repost Deal Bot §4); restored 2026-12-07
   ACTIVATION_SYNC: 24,         // hourly — activation microsite snapshot sync
   READER_POST_FLAGS: 8,        // every 3h — posted-not-submitted check (Week View Phase 1)

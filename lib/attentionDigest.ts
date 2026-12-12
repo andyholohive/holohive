@@ -23,6 +23,8 @@ import { formatDate } from '@/lib/dateFormat';
 import { loadAttention, type AttentionItem } from '@/lib/attention';
 import { getDashboardConfig } from '@/lib/dashboard/config';
 import { getStandardClients, overdueToneFor } from '@/lib/dashboard/queries';
+import { isSwitchedOff } from '@/lib/weekViewSwitch';
+import { buildWeekView, mondayOf } from '@/lib/weekView';
 
 const APP = 'https://app.holohive.io';
 const DAY = 86_400_000;
@@ -154,6 +156,39 @@ export async function loadDigestData(db: SupabaseClient): Promise<DigestData> {
   const thisWeek: DigestLine[] = items
     .filter((it) => it.severity === 'soon' && it.kind !== 'engagement')
     .map((it) => ({ key: it.id, client: it.clientName, what: it.title, owner: ownerOf(it.clientId), action: actionFor(it), href: it.href }));
+
+  // [2026-12-12, Week View spec v19 §9] After switch-off the post lists the
+  // Week view's missed items that can still be done (Red) and its red dots,
+  // including the midweek "no posts yet" warning (This week). Missed post
+  // slots are not listed: the week-closed post flags those. Renewals stay.
+  if (await isSwitchedOff(db)) {
+    const wv = await buildWeekView(db, mondayOf(today));
+    const wvRed: DigestLine[] = [];
+    const wvCheck: DigestLine[] = [];
+    const line = (i: any, client: string, action: string): DigestLine => ({
+      key: `wv:${i.key}`, client, what: i.title, owner: i.ownerName || 'Unassigned', action,
+      href: i.href && i.href.startsWith('/') ? i.href : '/dashboard?problems=1',
+    });
+    for (const r of wv.rows) {
+      const client = r.clientId ? r.name : 'Internal';
+      for (const i of r.items) {
+        if (i.key.endsWith(':done')) continue;
+        if (i.state === 'missed') wvRed.push(line(i, client, i.canMark ? 'do it, then mark it done' : 'do it now'));
+        else if (i.toCheck) wvCheck.push(line(i, client, 'check it is on track'));
+      }
+      if (r.posts?.flag) {
+        wvCheck.push({
+          key: `wv:posts:${r.key}:${wv.weekOf}`, client, what: `no posts yet, still due: ${r.posts.stillDue.join(', ')}`,
+          owner: 'Campaign ops', action: 'chase the creators', href: '/dashboard?problems=1',
+        });
+      }
+    }
+    for (const i of wv.earlierOpen) {
+      const row = wv.rows.find((r) => r.items.some((x) => x.key === i.key));
+      wvRed.push(line(i, row?.clientId ? row.name : 'Earlier week', 'finish it or write it off'));
+    }
+    return { renewals, red: wvRed, thisWeek: wvCheck };
+  }
 
   return { renewals, red, thisWeek };
 }

@@ -42,6 +42,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import Image from 'next/image';
 import { useToast } from '@/hooks/use-toast';
+import { useWeekViewSwitch } from '@/hooks/useWeekViewSwitch';
+import ThisWeekList from '@/components/clients/ThisWeekList';
 import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { KOLService } from '@/lib/kolService';
@@ -438,6 +440,8 @@ export default function ClientsPage() {
   // Active client so the team fills every weekly update from one place
   // instead of opening each client's Context modal in turn.
   const [weeklyHubOpen, setWeeklyHubOpen] = useState(false);
+  // [2026-12-12] Week View spec v19 phase 4. Off/unknown: today's form.
+  const weekSwitchOn = useWeekViewSwitch() === true;
   const [weeklyHubClientId, setWeeklyHubClientId] = useState<string | null>(null);
   // [2026-07-15] Korea Signal settings hub — per-client config for the KR
   // market-intel TG digest (peer basket, venues, SoV source, TG destination).
@@ -2446,6 +2450,17 @@ export default function ClientsPage() {
     setKrSignalOpen(true);
   }, [krSignalParam]);
 
+  // [2026-12-12] ?weeklyHub=1 opens the Weekly Updates hub — the Week view's
+  // "Weekly Updates" button lands here (spec v19 §8).
+  const weeklyHubParam = searchParams.get('weeklyHub');
+  const openedHubFromParamRef = useRef(false);
+  useEffect(() => {
+    if (weeklyHubParam !== '1' || openedHubFromParamRef.current || weeklyHubClients.length === 0) return;
+    openedHubFromParamRef.current = true;
+    openWeeklyHub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weeklyHubParam, weeklyHubClients.length]);
+
   const clientIdParam = searchParams.get('clientId');
   const openedFromParamRef = useRef(false);
   useEffect(() => {
@@ -3209,6 +3224,15 @@ export default function ClientsPage() {
                         )}
                       </div>
 
+                      {/* [2026-12-12] Switch on: Zone A + Zone B become one "This Week" list (spec v19 §9). */}
+                      {weekSwitchOn ? (
+                        <ThisWeekList
+                          clientId={paneClient.id}
+                          weekOf={formatLocalYMD(weeklyV2Week)}
+                          members={allUsers.filter((u: any) => u.role !== 'client' && u.is_active !== false)}
+                          me={{ id: user?.id ?? null, name: userProfile?.name || userProfile?.email || null }}
+                        />
+                      ) : (<>
                       {/* ─── Section 2: Zone A — Execution Plan ─────
                           Yellow background per spec. Structured rows
                           (description + assignee + due date +
@@ -3449,6 +3473,8 @@ export default function ClientsPage() {
                         </Button>
                       </div>
 
+                      </>)}
+
                       {/* ─── Section 4: Zone C — Top Post Review ────
                           Per Andy 2026-06-19: render the top-3 candidate
                           posts inline (was a separate Dialog popup before)
@@ -3625,10 +3651,13 @@ export default function ClientsPage() {
             <>
               {/* [2026-07-06] Weekly Update hub — visible to every role
                   (the per-card Weekly Update buttons already are). */}
-              <Button variant="outline" onClick={openWeeklyHub}>
-                <ClipboardList className="h-4 w-4 mr-2" />
-                Weekly Update
-              </Button>
+              {/* Switch on: the button lives on the Dashboard's This Week view (spec v19 §9). */}
+              {!weekSwitchOn && (
+                <Button variant="outline" onClick={openWeeklyHub}>
+                  <ClipboardList className="h-4 w-4 mr-2" />
+                  Weekly Update
+                </Button>
+              )}
               {(userProfile?.role === 'admin' || userProfile?.role === 'super_admin') && (
                 <Button variant="outline" onClick={() => setKrSignalOpen(true)}>
                   <Radio className="h-4 w-4 mr-2" />

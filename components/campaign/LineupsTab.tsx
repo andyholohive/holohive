@@ -74,6 +74,7 @@ import { supabase } from '@/lib/supabase';
 import { ChatThreadPicker } from '@/components/telegram/ChatThreadPicker';
 import { AddKOLsDialog } from '@/components/campaign/AddKOLsDialog';
 import BriefDeliveryPanel from '@/components/campaign/BriefDeliveryPanel';
+import WeeklyBriefCard from '@/components/campaign/WeeklyBriefCard';
 import { formatDateTime } from '@/lib/dateFormat';
 import {
   LineupManagerService,
@@ -1115,6 +1116,7 @@ export default function LineupsTab({
         })() : isReadOnlySummary ? (
           <>
             <SummaryView lineup={lineup} rosterById={rosterById} onSetSlotStatus={canOverrideSlotStatus ? handleSetSlotStatus : undefined} />
+            <WeeklyBriefCard lineupId={lineup.id} lineupStatus={lineup.status} weekNumber={lineup.week_number} />
             {lineup.status === 'confirmed' && (
               <BriefDeliveryPanel
                 lineupId={lineup.id}
@@ -1236,6 +1238,9 @@ export default function LineupsTab({
               </div>
             </div>
           </div>
+        )}
+        {lineup && isEditable && (
+          <WeeklyBriefCard lineupId={lineup.id} lineupStatus={lineup.status} weekNumber={lineup.week_number} />
         )}
       </div>
 

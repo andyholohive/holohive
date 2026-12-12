@@ -25,6 +25,7 @@ import { getCampaignWeek } from '@/lib/campaignWeekHelpers';
 import { getDashboardConfig } from '@/lib/dashboard/config';
 import { getPipelineSnapshot, ACTIVE_PIPELINE_STAGES } from '@/lib/dashboard/pipeline-source';
 import { requireRole } from '@/lib/requireSuperAdmin';
+import { leadershipIds } from '@/lib/weekView';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,14 @@ export async function GET(request: Request) {
   // client and pipeline data directly. Leadership-only access is Phase 3.
   const guard = await requireRole(request, ['member', 'admin', 'super_admin']);
   if (!guard.ok) return guard.response;
+  // [2026-12-12, spec v19 §8] Leadership tab: Jdot + Yano only, by user id
+  // (app_settings.leadership_user_ids). Cron calls carry no user and pass.
+  if (guard.user) {
+    const leaders = await leadershipIds(adminSupabase());
+    if (!leaders.includes(guard.user.id)) {
+      return NextResponse.json({ error: 'Leadership only' }, { status: 403 });
+    }
+  }
 
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
     return NextResponse.json(cached.value);
